@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Unit;
+namespace Cohete\Mcp\Tests\Unit;
 
-use Cohete\UseCase\Console\ArgumentParser;
-use Cohete\UseCase\Definition;
-use Cohete\UseCase\Error\ValidationFailed;
-use Cohete\UseCase\Tests\Support\Mint;
-use Cohete\UseCase\Tests\Support\SaveProfile;
+use Cohete\Mcp\Console\ArgumentParser;
+use Cohete\Mcp\Definition;
+use Cohete\Mcp\Error\ValidationFailed;
+use Cohete\Mcp\Tests\Support\Mint;
+use Cohete\Mcp\Tests\Support\SaveProfile;
 use PHPUnit\Framework\TestCase;
 
 final class ArgumentParserTest extends TestCase

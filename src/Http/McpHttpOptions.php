@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Http;
+namespace Cohete\Mcp\Http;
 
-use Cohete\UseCase\Mcp\Authenticator;
+use Cohete\Mcp\Transport\Authenticator;
 
 /**
  * How the MCP SSE endpoints (and the HTTP use case endpoint) are protected and shaped.

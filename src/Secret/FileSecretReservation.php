@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Secret;
+namespace Cohete\Mcp\Secret;
 
-use Cohete\UseCase\Error\Conflict;
-use Cohete\UseCase\Error\ValidationFailed;
+use Cohete\Mcp\Error\Conflict;
+use Cohete\Mcp\Error\ValidationFailed;
 
 /**
  * A file created BEFORE the use case runs, in `x` mode (never overwrites a secret) and with 0600 from the

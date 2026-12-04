@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Error;
+namespace Cohete\Mcp\Error;
 
 /**
  * An unexpected failure. The adapters never show the original message (it may carry SQL, paths or

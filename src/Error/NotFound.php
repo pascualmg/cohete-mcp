@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Error;
+namespace Cohete\Mcp\Error;
 
 /** Something the use case needs does not exist. */
 final class NotFound extends UseCaseError

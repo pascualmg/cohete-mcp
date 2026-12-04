@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Error;
+namespace Cohete\Mcp\Error;
 
 use RuntimeException;
 

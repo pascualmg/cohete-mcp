@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Unit;
+namespace Cohete\Mcp\Tests\Unit;
 
-use Cohete\UseCase\Mcp\MinLevelLogger;
+use Cohete\Mcp\Transport\MinLevelLogger;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 

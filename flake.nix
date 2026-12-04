@@ -1,5 +1,5 @@
 {
-  description = "cohete-usecase - declare a use case once, expose it as console command, MCP tool and HTTP endpoint";
+  description = "cohete-mcp - declare a use case once, expose it as console command, MCP tool and HTTP endpoint";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -30,7 +30,7 @@
       vendorFor = pkgs:
         let php = phpEnv pkgs newest;
         in pkgs.stdenvNoCC.mkDerivation {
-          name = "cohete-usecase-vendor";
+          name = "cohete-mcp-vendor";
           src = builtins.path { path = ./.; name = "manifest"; filter = p: _: baseNameOf p == "composer.json" || baseNameOf p == "composer.lock"; };
           nativeBuildInputs = [ php php.packages.composer pkgs.cacert ];
           SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
@@ -47,7 +47,7 @@
       # Runs phpunit (+ phpstan) with the given PHP over the shared vendor/.
       testsFor = pkgs: attr:
         let php = phpEnv pkgs attr;
-        in pkgs.runCommand "cohete-usecase-tests-${attr}" {
+        in pkgs.runCommand "cohete-mcp-tests-${attr}" {
           nativeBuildInputs = [ php php.packages.composer ];
         } ''
           cp -r ${self} source && chmod -R u+w source && cd source
@@ -83,7 +83,7 @@
             in pkgs.mkShell {
               buildInputs = [ php php.packages.composer ];
               shellHook = ''
-                echo "cohete-usecase dev environment (PHP $(php -r 'echo PHP_VERSION;'))"
+                echo "cohete-mcp dev environment (PHP $(php -r 'echo PHP_VERSION;'))"
                 echo "  composer install"
                 echo "  nix run .#test        phpunit        (nix run .#test-php83 ... per version)"
                 echo "  nix run .#analyse     phpstan"
@@ -99,12 +99,12 @@
           app = attr: name: cmd: { type = "app"; program = "${runner pkgs attr name cmd}/bin/${name}"; };
           perVersion = nixpkgs.lib.listToAttrs (map (attr: {
             name = "test-${attr}";
-            value = app attr "cohete-usecase-test-${attr}" ''exec vendor/bin/phpunit "$@"'';
+            value = app attr "cohete-mcp-test-${attr}" ''exec vendor/bin/phpunit "$@"'';
           }) phpAttrs);
         in
         {
-          test = app newest "cohete-usecase-test" ''exec vendor/bin/phpunit "$@"'';
-          analyse = app newest "cohete-usecase-analyse" ''exec vendor/bin/phpstan analyse --no-progress "$@"'';
+          test = app newest "cohete-mcp-test" ''exec vendor/bin/phpunit "$@"'';
+          analyse = app newest "cohete-mcp-analyse" ''exec vendor/bin/phpstan analyse --no-progress "$@"'';
         } // perVersion);
 
       # `nix flake check`: one check per PHP version.

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase;
+namespace Cohete\Mcp;
 
-use Cohete\UseCase\Attribute\UseCase;
-use Cohete\UseCase\Schema\InputSpec;
+use Cohete\Mcp\Attribute\UseCase;
+use Cohete\Mcp\Schema\InputSpec;
 use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionNamedType;

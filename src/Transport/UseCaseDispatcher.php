@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Mcp;
+namespace Cohete\Mcp\Transport;
 
-use Cohete\UseCase\Catalog;
-use Cohete\UseCase\Definition;
-use Cohete\UseCase\Error\UseCaseError;
-use Cohete\UseCase\Runner\UseCaseRunner;
+use Cohete\Mcp\Catalog;
+use Cohete\Mcp\Definition;
+use Cohete\Mcp\Error\UseCaseError;
+use Cohete\Mcp\Runner\UseCaseRunner;
 use PhpMcp\Schema\Content\TextContent;
 use PhpMcp\Schema\Request\CallToolRequest;
 use PhpMcp\Schema\Request\ListToolsRequest;

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Unit;
+namespace Cohete\Mcp\Tests\Unit;
 
-use Cohete\UseCase\Error\ValidationFailed;
-use Cohete\UseCase\Schema\InputSpec;
-use Cohete\UseCase\Tests\Support\Level;
-use Cohete\UseCase\Tests\Support\ProfileInput;
+use Cohete\Mcp\Error\ValidationFailed;
+use Cohete\Mcp\Schema\InputSpec;
+use Cohete\Mcp\Tests\Support\Level;
+use Cohete\Mcp\Tests\Support\ProfileInput;
 use PHPUnit\Framework\TestCase;
 
 final class InputSpecTest extends TestCase

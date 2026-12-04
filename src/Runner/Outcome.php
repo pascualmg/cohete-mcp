@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Runner;
+namespace Cohete\Mcp\Runner;
 
 /** What a successful run gives the adapters: plain data without secrets, and where the secrets went. */
 final readonly class Outcome

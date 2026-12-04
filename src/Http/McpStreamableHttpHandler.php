@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Http;
+namespace Cohete\Mcp\Http;
 
 use Cohete\HttpServer\HttpRequestHandler;
-use Cohete\UseCase\Mcp\StreamableHttpTransport;
+use Cohete\Mcp\Transport\StreamableHttpTransport;
 use PhpMcp\Schema\JsonRpc\BatchRequest;
 use PhpMcp\Schema\JsonRpc\Error;
 use PhpMcp\Schema\JsonRpc\Message;
@@ -30,7 +30,7 @@ use React\Stream\ThroughStream;
  *
  * Same protection as the legacy SSE endpoints: Bearer required, Origin checked, sessions bounded.
  *
- * Route: {"method": "GET POST DELETE", "path": "/mcp", "handler": "Cohete\\UseCase\\Http\\McpStreamableHttpHandler"}
+ * Route: {"method": "GET POST DELETE", "path": "/mcp", "handler": "Cohete\\Mcp\\Http\\McpStreamableHttpHandler"}
  */
 final class McpStreamableHttpHandler implements HttpRequestHandler
 {

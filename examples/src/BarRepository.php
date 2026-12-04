@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Examples;
+namespace Cohete\Mcp\Examples;
 
 use React\EventLoop\Loop;
 use React\Promise\Deferred;

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Secret;
+namespace Cohete\Mcp\Secret;
 
 /** A secrets destination claimed BEFORE the use case runs. */
 interface SecretReservation

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Error;
+namespace Cohete\Mcp\Error;
 
 /** A business rule forbids the operation. */
 final class RuleViolated extends UseCaseError

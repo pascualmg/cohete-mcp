@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Runner;
+namespace Cohete\Mcp\Runner;
 
-use Cohete\UseCase\Definition;
+use Cohete\Mcp\Definition;
 
 /**
  * Decides where the secrets of a use case go: given the use case and its raw input, a path (or null:

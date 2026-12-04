@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Unit;
+namespace Cohete\Mcp\Tests\Unit;
 
-use Cohete\UseCase\Console\ConsoleApplication;
-use Cohete\UseCase\Error\RuleViolated;
-use Cohete\UseCase\Tests\Support\ArrayContainer;
-use Cohete\UseCase\Tests\Support\Boom;
-use Cohete\UseCase\Tests\Support\CreateThing;
-use Cohete\UseCase\Tests\Support\Divide;
-use Cohete\UseCase\Tests\Support\FindThing;
-use Cohete\UseCase\Tests\Support\OutOfStock;
-use Cohete\UseCase\Tests\Support\Ping;
-use Cohete\UseCase\Tests\Support\TakeStock;
-use Cohete\UseCase\UseCases;
+use Cohete\Mcp\Console\ConsoleApplication;
+use Cohete\Mcp\Error\RuleViolated;
+use Cohete\Mcp\Tests\Support\ArrayContainer;
+use Cohete\Mcp\Tests\Support\Boom;
+use Cohete\Mcp\Tests\Support\CreateThing;
+use Cohete\Mcp\Tests\Support\Divide;
+use Cohete\Mcp\Tests\Support\FindThing;
+use Cohete\Mcp\Tests\Support\OutOfStock;
+use Cohete\Mcp\Tests\Support\Ping;
+use Cohete\Mcp\Tests\Support\TakeStock;
+use Cohete\Mcp\UseCases;
 use PHPUnit\Framework\TestCase;
 
 final class ConsoleApplicationTest extends TestCase

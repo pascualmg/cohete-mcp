@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Runner;
+namespace Cohete\Mcp\Runner;
 
-use Cohete\UseCase\Definition;
-use Cohete\UseCase\Error\InternalError;
-use Cohete\UseCase\Error\RuleViolated;
-use Cohete\UseCase\Error\UseCaseError;
-use Cohete\UseCase\Secret\FileSecretReservation;
-use Cohete\UseCase\Secret\SecretReservation;
+use Cohete\Mcp\Definition;
+use Cohete\Mcp\Error\InternalError;
+use Cohete\Mcp\Error\RuleViolated;
+use Cohete\Mcp\Error\UseCaseError;
+use Cohete\Mcp\Secret\FileSecretReservation;
+use Cohete\Mcp\Secret\SecretReservation;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 use React\Promise\PromiseInterface;

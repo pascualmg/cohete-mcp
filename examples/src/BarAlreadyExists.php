@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Examples;
+namespace Cohete\Mcp\Examples;
 
 /** The app's OWN domain exception: it knows nothing about the library. The ErrorMapper translates it. */
 final class BarAlreadyExists extends \DomainException

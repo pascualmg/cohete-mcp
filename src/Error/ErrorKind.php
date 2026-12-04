@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Error;
+namespace Cohete\Mcp\Error;
 
 /** The four families of domain error every adapter reports in the same way, plus the unexpected one. */
 enum ErrorKind: string

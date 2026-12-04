@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Integration;
+namespace Cohete\Mcp\Tests\Integration;
 
 /** Starts the real example server (examples/serve.php) as a child process on a free port. */
 trait StartsExampleServer
@@ -15,7 +15,7 @@ trait StartsExampleServer
 
     protected function setUp(): void
     {
-        $this->secretsDir = sys_get_temp_dir() . '/cohete-usecase-e2e-' . bin2hex(random_bytes(4));
+        $this->secretsDir = sys_get_temp_dir() . '/cohete-mcp-e2e-' . bin2hex(random_bytes(4));
     }
 
     protected function tearDown(): void

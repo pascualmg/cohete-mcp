@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase;
+namespace Cohete\Mcp;
 
-use Cohete\UseCase\Console\ConsoleApplication;
-use Cohete\UseCase\Mcp\McpOptions;
-use Cohete\UseCase\Mcp\McpServerFactory;
-use Cohete\UseCase\Mcp\SseTransport;
-use Cohete\UseCase\Mcp\StdioTransport;
-use Cohete\UseCase\Mcp\StreamableHttpTransport;
-use Cohete\UseCase\Runner\SecretsDestination;
-use Cohete\UseCase\Runner\UseCaseRunner;
+use Cohete\Mcp\Console\ConsoleApplication;
+use Cohete\Mcp\Transport\McpOptions;
+use Cohete\Mcp\Transport\McpServerFactory;
+use Cohete\Mcp\Transport\SseTransport;
+use Cohete\Mcp\Transport\StdioTransport;
+use Cohete\Mcp\Transport\StreamableHttpTransport;
+use Cohete\Mcp\Runner\SecretsDestination;
+use Cohete\Mcp\Runner\UseCaseRunner;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -31,7 +31,7 @@ final class UseCases
 
     /**
      * @param list<class-string> $handlers invokable classes with `#[UseCase]`
-     * @param (\Closure(\Throwable): ?\Cohete\UseCase\Error\UseCaseError)|null $errorMapper translates the app's own
+     * @param (\Closure(\Throwable): ?\Cohete\Mcp\Error\UseCaseError)|null $errorMapper translates the app's own
      *        exceptions (EntradaNoValida, NoEncontrado...) into ValidationFailed, NotFound, Conflict, RuleViolated.
      *        Return null for "not mine": it becomes an InternalError (generic message, logged).
      */

@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Unit;
+namespace Cohete\Mcp\Tests\Unit;
 
-use Cohete\UseCase\Console\ConsoleApplication;
-use Cohete\UseCase\Definition;
-use Cohete\UseCase\Error\RuleViolated;
-use Cohete\UseCase\Runner\SecretsDestination;
-use Cohete\UseCase\Tests\Support\ArrayContainer;
-use Cohete\UseCase\Tests\Support\Calls;
-use Cohete\UseCase\Tests\Support\Mint;
-use Cohete\UseCase\Tests\Support\MintThatFails;
-use Cohete\UseCase\UseCases;
+use Cohete\Mcp\Console\ConsoleApplication;
+use Cohete\Mcp\Definition;
+use Cohete\Mcp\Error\RuleViolated;
+use Cohete\Mcp\Runner\SecretsDestination;
+use Cohete\Mcp\Tests\Support\ArrayContainer;
+use Cohete\Mcp\Tests\Support\Calls;
+use Cohete\Mcp\Tests\Support\Mint;
+use Cohete\Mcp\Tests\Support\MintThatFails;
+use Cohete\Mcp\UseCases;
 use PHPUnit\Framework\TestCase;
 
 use function React\Async\await;
@@ -23,7 +23,7 @@ final class SecretsTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->dir = sys_get_temp_dir() . '/cohete-usecase-test-' . bin2hex(random_bytes(4));
+        $this->dir = sys_get_temp_dir() . '/cohete-mcp-test-' . bin2hex(random_bytes(4));
     }
 
     protected function tearDown(): void

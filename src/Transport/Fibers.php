@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Mcp;
+namespace Cohete\Mcp\Transport;
 
 use Psr\Log\LoggerInterface;
 use React\Promise\PromiseInterface;

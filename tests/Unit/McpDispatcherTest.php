@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Unit;
+namespace Cohete\Mcp\Tests\Unit;
 
-use Cohete\UseCase\Mcp\McpOptions;
-use Cohete\UseCase\Mcp\McpServerFactory;
-use Cohete\UseCase\Mcp\UseCaseDispatcher;
-use Cohete\UseCase\Tests\Support\ArrayContainer;
-use Cohete\UseCase\Tests\Support\Boom;
-use Cohete\UseCase\Tests\Support\Calls;
-use Cohete\UseCase\Tests\Support\Divide;
-use Cohete\UseCase\Tests\Support\FindThing;
-use Cohete\UseCase\Tests\Support\Mint;
-use Cohete\UseCase\Tests\Support\NotForMcp;
-use Cohete\UseCase\Tests\Support\Ping;
-use Cohete\UseCase\Tests\Support\SaveProfile;
-use Cohete\UseCase\UseCases;
+use Cohete\Mcp\Transport\McpOptions;
+use Cohete\Mcp\Transport\McpServerFactory;
+use Cohete\Mcp\Transport\UseCaseDispatcher;
+use Cohete\Mcp\Tests\Support\ArrayContainer;
+use Cohete\Mcp\Tests\Support\Boom;
+use Cohete\Mcp\Tests\Support\Calls;
+use Cohete\Mcp\Tests\Support\Divide;
+use Cohete\Mcp\Tests\Support\FindThing;
+use Cohete\Mcp\Tests\Support\Mint;
+use Cohete\Mcp\Tests\Support\NotForMcp;
+use Cohete\Mcp\Tests\Support\Ping;
+use Cohete\Mcp\Tests\Support\SaveProfile;
+use Cohete\Mcp\UseCases;
 use PhpMcp\Schema\Request\CallToolRequest;
 use PhpMcp\Schema\Request\ListToolsRequest;
 use PhpMcp\Server\Exception\McpServerException;

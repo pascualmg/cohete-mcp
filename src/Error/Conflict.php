@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Error;
+namespace Cohete\Mcp\Error;
 
 /** The operation clashes with the current state (duplicate, version mismatch). */
 final class Conflict extends UseCaseError

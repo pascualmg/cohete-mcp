@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Console;
+namespace Cohete\Mcp\Console;
 
-use Cohete\UseCase\Definition;
-use Cohete\UseCase\Error\ValidationFailed;
-use Cohete\UseCase\Schema\FieldSpec;
+use Cohete\Mcp\Definition;
+use Cohete\Mcp\Error\ValidationFailed;
+use Cohete\Mcp\Schema\FieldSpec;
 
 /**
  * Console options -> raw input array typed according to the DTO. Pure: no I/O except reading the

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Support;
+namespace Cohete\Mcp\Tests\Support;
 
-use Cohete\UseCase\Attribute\UseCase;
-use Cohete\UseCase\Error\Conflict;
-use Cohete\UseCase\Error\NotFound;
-use Cohete\UseCase\Error\RuleViolated;
+use Cohete\Mcp\Attribute\UseCase;
+use Cohete\Mcp\Error\Conflict;
+use Cohete\Mcp\Error\NotFound;
+use Cohete\Mcp\Error\RuleViolated;
 use React\Promise\PromiseInterface;
 
 use function React\Promise\reject;

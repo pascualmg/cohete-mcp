@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Console;
+namespace Cohete\Mcp\Console;
 
-use Cohete\UseCase\Catalog;
-use Cohete\UseCase\Error\UseCaseError;
-use Cohete\UseCase\Error\ValidationFailed;
-use Cohete\UseCase\Runner\Outcome;
-use Cohete\UseCase\Runner\UseCaseRunner;
+use Cohete\Mcp\Catalog;
+use Cohete\Mcp\Error\UseCaseError;
+use Cohete\Mcp\Error\ValidationFailed;
+use Cohete\Mcp\Runner\Outcome;
+use Cohete\Mcp\Runner\UseCaseRunner;
 use React\EventLoop\Loop;
 
 /**
@@ -90,7 +90,7 @@ final class ConsoleApplication
         return $exit ?? 1;
     }
 
-    /** @param list<\Cohete\UseCase\Schema\FieldSpec> $fields */
+    /** @param list<\Cohete\Mcp\Schema\FieldSpec> $fields */
     private function fail(UseCaseError $e, bool $json, array $fields): int
     {
         if ($json) {

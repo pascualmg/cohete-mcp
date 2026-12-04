@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Console;
+namespace Cohete\Mcp\Console;
 
-use Cohete\UseCase\Catalog;
-use Cohete\UseCase\Definition;
-use Cohete\UseCase\Schema\FieldSpec;
+use Cohete\Mcp\Catalog;
+use Cohete\Mcp\Definition;
+use Cohete\Mcp\Schema\FieldSpec;
 
 /** Help text, derived from the same schema the MCP tool publishes. */
 final class Help
@@ -34,7 +34,7 @@ final class Help
         }
         $rows[] = ['--json', 'Print the result as JSON (errors too, on stderr)'];
         $rows[] = ['--help', 'This help'];
-        if ($d->resultClass !== null && \Cohete\UseCase\Runner\ResultNormalizer::declaresSecrets($d->resultClass)) {
+        if ($d->resultClass !== null && \Cohete\Mcp\Runner\ResultNormalizer::declaresSecrets($d->resultClass)) {
             $rows[] = ['--secrets-file FILE', 'Where the secrets of the result go (0600, must not exist). They are never printed'];
         }
         $width = max(array_map(static fn (array $r) => strlen($r[0]), $rows));

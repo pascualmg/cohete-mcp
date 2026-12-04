@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Schema;
+namespace Cohete\Mcp\Schema;
 
 /**
  * One input property, read once from the DTO constructor. It is the single source of truth: the

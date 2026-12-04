@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Mcp;
+namespace Cohete\Mcp\Transport;
 
-use Cohete\UseCase\Catalog;
-use Cohete\UseCase\Runner\UseCaseRunner;
+use Cohete\Mcp\Catalog;
+use Cohete\Mcp\Runner\UseCaseRunner;
 use PhpMcp\Schema\Implementation;
 use PhpMcp\Schema\ServerCapabilities;
 use PhpMcp\Server\Configuration;

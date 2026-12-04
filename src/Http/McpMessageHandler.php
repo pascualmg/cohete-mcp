@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Http;
+namespace Cohete\Mcp\Http;
 
 use Cohete\HttpServer\HttpRequestHandler;
-use Cohete\UseCase\Mcp\SseTransport;
+use Cohete\Mcp\Transport\SseTransport;
 use PhpMcp\Schema\JsonRpc\Error;
 use PhpMcp\Schema\JsonRpc\Parser;
 use Psr\Http\Message\ResponseInterface;

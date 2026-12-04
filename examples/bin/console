@@ -6,7 +6,7 @@ declare(strict_types=1);
 // php examples/bin/console --help
 // php examples/bin/console bar:register --slug my-bar --name "My Bar" --plan pro --secrets-file /tmp/pw.txt --json
 
-use Cohete\UseCase\UseCases;
+use Cohete\Mcp\UseCases;
 
 $container = (require __DIR__ . '/../bootstrap.php')();
 

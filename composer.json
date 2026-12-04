@@ -1,5 +1,5 @@
 {
-    "name": "cohete/usecase",
+    "name": "cohete/mcp",
     "description": "Declare a DDD use case once, expose it as a console command, an MCP tool (stdio and SSE) and, optionally, an HTTP endpoint. Async on ReactPHP.",
     "type": "library",
     "license": "MIT",
@@ -21,13 +21,13 @@
     },
     "autoload": {
         "psr-4": {
-            "Cohete\\UseCase\\": "src/"
+            "Cohete\\Mcp\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Cohete\\UseCase\\Tests\\": "tests/",
-            "Cohete\\UseCase\\Examples\\": "examples/src/"
+            "Cohete\\Mcp\\Tests\\": "tests/",
+            "Cohete\\Mcp\\Examples\\": "examples/src/"
         },
         "classmap": [
             "tests/Support/Handlers.php"
@@ -57,5 +57,5 @@
         "cohete",
         "model-context-protocol"
     ],
-    "homepage": "https://github.com/pascualmg/cohete-usecase"
+    "homepage": "https://github.com/pascualmg/cohete-mcp"
 }

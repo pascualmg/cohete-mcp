@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Attribute;
+namespace Cohete\Mcp\Attribute;
 
 use Attribute;
 

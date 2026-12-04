@@ -1,4 +1,4 @@
-# cohete/usecase
+# cohete/mcp
 
 Declare a DDD use case **once**; get a **console command**, an **MCP tool** (stdio and SSE, inside Cohete's own HTTP server) and, optionally, an **HTTP endpoint**. Async on ReactPHP, no code generation, no build.
 
@@ -30,7 +30,7 @@ Every app ends up with a hand-written `bin/console` (option parsing, `--json`, e
 ## Installation (5 minutes)
 
 ```bash
-composer require cohete/usecase     # needs cohete/framework ^0.2
+composer require cohete/mcp     # needs cohete/framework ^0.2
 ```
 
 **1. The input DTO** (this is the single source of truth):
@@ -79,9 +79,9 @@ $container->get(UseCases::class)->serveStdio();
 
 ```jsonc
 // routes.json: SSE inside Cohete's HTTP server (same loop, same port)
-{"method": "GET",  "path": "/mcp/sse",         "handler": "Cohete\\UseCase\\Http\\McpSseHandler"},
-{"method": "POST", "path": "/mcp/message",     "handler": "Cohete\\UseCase\\Http\\McpMessageHandler"},
-{"method": "POST", "path": "/usecases/{name}", "handler": "Cohete\\UseCase\\Http\\UseCaseEndpoint"}   // optional: only `http: true` use cases
+{"method": "GET",  "path": "/mcp/sse",         "handler": "Cohete\\Mcp\\Http\\McpSseHandler"},
+{"method": "POST", "path": "/mcp/message",     "handler": "Cohete\\Mcp\\Http\\McpMessageHandler"},
+{"method": "POST", "path": "/usecases/{name}", "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"}   // optional: only `http: true` use cases
 ```
 
 A complete, runnable app is in [`examples/`](examples): `php examples/bin/console --help`, `php examples/bin/mcp-stdio`, `EXAMPLE_MCP_TOKEN=$(openssl rand -hex 32) php examples/serve.php`.

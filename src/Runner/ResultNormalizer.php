@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Runner;
+namespace Cohete\Mcp\Runner;
 
-use Cohete\UseCase\Attribute\Secret;
+use Cohete\Mcp\Attribute\Secret;
 use DateTimeInterface;
 use JsonSerializable;
 use ReflectionClass;

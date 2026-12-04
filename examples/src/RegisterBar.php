@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Examples;
+namespace Cohete\Mcp\Examples;
 
-use Cohete\UseCase\Attribute\UseCase;
+use Cohete\Mcp\Attribute\UseCase;
 use React\Promise\PromiseInterface;
 
 /** The whole declaration of the use case. Console and MCP come for free. */

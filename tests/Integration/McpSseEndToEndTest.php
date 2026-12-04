@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Integration;
+namespace Cohete\Mcp\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
 use React\Http\Browser;
@@ -46,7 +46,7 @@ final class McpSseEndToEndTest extends TestCase
         // Entonces
         $this->assertSame(200, $status);
         $this->assertStringContainsString('/mcp/message?clientId=sse_', (string) $client->endpoint());
-        $this->assertSame('cohete-usecase-example', $init['result']['serverInfo']['name']);
+        $this->assertSame('cohete-mcp-example', $init['result']['serverInfo']['name']);
         $names = array_map(static fn (array $t) => $t['name'], $list['result']['tools']);
         $this->assertSame(['bar_find', 'bar_register'], $names);
         $register = $list['result']['tools'][1];

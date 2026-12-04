@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Support;
+namespace Cohete\Mcp\Tests\Support;
 
-use Cohete\UseCase\Attribute\Secret;
+use Cohete\Mcp\Attribute\Secret;
 
 final readonly class Minted
 {

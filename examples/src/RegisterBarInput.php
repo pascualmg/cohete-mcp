@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Examples;
+namespace Cohete\Mcp\Examples;
 
-use Cohete\UseCase\Attribute\Field;
+use Cohete\Mcp\Attribute\Field;
 
 /** The input DTO: the JSON Schema, the console options and the validation all come from here. */
 final readonly class RegisterBarInput

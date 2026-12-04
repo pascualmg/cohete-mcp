@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Unit;
+namespace Cohete\Mcp\Tests\Unit;
 
-use Cohete\UseCase\Mcp\BearerTokenAuthenticator;
+use Cohete\Mcp\Transport\BearerTokenAuthenticator;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use React\Http\Message\ServerRequest;
@@ -69,10 +69,10 @@ final class BearerTokenAuthenticatorTest extends TestCase
     public function test_dado_que_la_variable_de_entorno_no_existe_cuando_se_construye_desde_ella_entonces_falla_en_vez_de_arrancar_abierto(): void
     {
         // Dado
-        putenv('COHETE_USECASE_TEST_TOKEN');
+        putenv('COHETE_MCP_TEST_TOKEN');
 
         // Cuando / Entonces
         $this->expectException(InvalidArgumentException::class);
-        BearerTokenAuthenticator::fromEnv('COHETE_USECASE_TEST_TOKEN');
+        BearerTokenAuthenticator::fromEnv('COHETE_MCP_TEST_TOKEN');
     }
 }

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Http;
+namespace Cohete\Mcp\Http;
 
 use Cohete\HttpServer\HttpRequestHandler;
-use Cohete\UseCase\Catalog;
-use Cohete\UseCase\Runner\Outcome;
-use Cohete\UseCase\Runner\UseCaseRunner;
+use Cohete\Mcp\Catalog;
+use Cohete\Mcp\Runner\Outcome;
+use Cohete\Mcp\Runner\UseCaseRunner;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use React\Http\Message\Response;
@@ -18,7 +18,7 @@ use React\Promise\PromiseInterface;
  * 200 with the result; errors `{"error": {...}}` with status 400 / 404 / 409 / 422 / 500 by kind.
  * Requires authentication.
  *
- * Route (routes.json): {"method": "POST", "path": "/usecases/{name}", "handler": "Cohete\\UseCase\\Http\\UseCaseEndpoint"}
+ * Route (routes.json): {"method": "POST", "path": "/usecases/{name}", "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"}
  */
 final class UseCaseEndpoint implements HttpRequestHandler
 {

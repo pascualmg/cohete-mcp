@@ -3,18 +3,18 @@
 declare(strict_types=1);
 
 use Cohete\Container\ContainerFactory;
-use Cohete\UseCase\Error\Conflict;
-use Cohete\UseCase\Error\NotFound;
-use Cohete\UseCase\Examples\BarAlreadyExists;
-use Cohete\UseCase\Examples\BarNotFound;
-use Cohete\UseCase\Examples\BarRepository;
-use Cohete\UseCase\Examples\FindBar;
-use Cohete\UseCase\Examples\RegisterBar;
-use Cohete\UseCase\Http\McpHttpOptions;
-use Cohete\UseCase\Mcp\BearerTokenAuthenticator;
-use Cohete\UseCase\Mcp\McpOptions;
-use Cohete\UseCase\Runner\SecretsDestination;
-use Cohete\UseCase\UseCaseModule;
+use Cohete\Mcp\Error\Conflict;
+use Cohete\Mcp\Error\NotFound;
+use Cohete\Mcp\Examples\BarAlreadyExists;
+use Cohete\Mcp\Examples\BarNotFound;
+use Cohete\Mcp\Examples\BarRepository;
+use Cohete\Mcp\Examples\FindBar;
+use Cohete\Mcp\Examples\RegisterBar;
+use Cohete\Mcp\Http\McpHttpOptions;
+use Cohete\Mcp\Transport\BearerTokenAuthenticator;
+use Cohete\Mcp\Transport\McpOptions;
+use Cohete\Mcp\Runner\SecretsDestination;
+use Cohete\Mcp\UseCaseModule;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -36,7 +36,7 @@ return static function (?string $token = null): Psr\Container\ContainerInterface
             ),
             // EXAMPLE_MCP_TOOLS=bar_find restricts the tools exposed over MCP (comma-separated).
             mcp: new McpOptions(
-                serverName: 'cohete-usecase-example',
+                serverName: 'cohete-mcp-example',
                 serverVersion: '0.1.0',
                 tools: getenv('EXAMPLE_MCP_TOOLS') ? explode(',', (string) getenv('EXAMPLE_MCP_TOOLS')) : null,
             ),
@@ -46,7 +46,7 @@ return static function (?string $token = null): Psr\Container\ContainerInterface
                 $e instanceof BarNotFound => new NotFound($e->getMessage(), ['slug' => 'Not found']),
                 default => null,
             },
-            secrets: SecretsDestination::inDirectory(getenv('EXAMPLE_SECRETS_DIR') ?: sys_get_temp_dir() . '/cohete-usecase-example'),
+            secrets: SecretsDestination::inDirectory(getenv('EXAMPLE_SECRETS_DIR') ?: sys_get_temp_dir() . '/cohete-mcp-example'),
         ),
     ]);
 };

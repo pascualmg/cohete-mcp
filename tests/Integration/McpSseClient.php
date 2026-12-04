@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Integration;
+namespace Cohete\Mcp\Tests\Integration;
 
 use React\EventLoop\Loop;
 use React\Http\Browser;

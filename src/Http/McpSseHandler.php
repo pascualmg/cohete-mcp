@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Http;
+namespace Cohete\Mcp\Http;
 
 use Cohete\HttpServer\HttpRequestHandler;
-use Cohete\UseCase\Mcp\SseTransport;
+use Cohete\Mcp\Transport\SseTransport;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use React\EventLoop\Loop;

@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 use Cohete\HttpServer\Kernel;
 use Cohete\HttpServer\ReactHttpServer;
-use Cohete\UseCase\Mcp\StreamableHttpTransport;
+use Cohete\Mcp\Transport\StreamableHttpTransport;
 use React\EventLoop\Loop;
 
 $token = getenv('EXAMPLE_MCP_TOKEN');

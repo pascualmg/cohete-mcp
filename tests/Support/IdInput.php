@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Tests\Support;
+namespace Cohete\Mcp\Tests\Support;
 
 final readonly class IdInput
 {

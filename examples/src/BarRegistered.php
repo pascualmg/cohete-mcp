@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Examples;
+namespace Cohete\Mcp\Examples;
 
-use Cohete\UseCase\Attribute\Secret;
+use Cohete\Mcp\Attribute\Secret;
 
 final readonly class BarRegistered
 {

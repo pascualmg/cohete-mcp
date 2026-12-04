@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Cohete\UseCase\Schema;
+namespace Cohete\Mcp\Schema;
 
-use Cohete\UseCase\Attribute\Field;
-use Cohete\UseCase\Attribute\Secret;
-use Cohete\UseCase\Error\ValidationFailed;
+use Cohete\Mcp\Attribute\Field;
+use Cohete\Mcp\Attribute\Secret;
+use Cohete\Mcp\Error\ValidationFailed;
 use DateTimeInterface;
 use LogicException;
 use ReflectionClass;
