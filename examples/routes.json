@@ -1,0 +1,5 @@
+[
+  {"method": "GET",  "path": "/mcp/sse",           "handler": "Cohete\\UseCase\\Http\\McpSseHandler"},
+  {"method": "POST", "path": "/mcp/message",       "handler": "Cohete\\UseCase\\Http\\McpMessageHandler"},
+  {"method": "POST", "path": "/usecases/{name}",   "handler": "Cohete\\UseCase\\Http\\UseCaseEndpoint"}
+]
