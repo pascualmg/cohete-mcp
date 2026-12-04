@@ -14,6 +14,7 @@ use React\Promise\PromiseInterface;
 use React\Stream\ThroughStream;
 
 /**
+ * LEGACY transport (enable with `McpHttpOptions(legacySse: true)`).
  * `GET /mcp/sse`: opens the SSE stream. The first event, `endpoint`, tells the client where to POST.
  * Requires authentication (see McpHttpOptions).
  */
@@ -27,6 +28,9 @@ final class McpSseHandler implements HttpRequestHandler
 
     public function __invoke(ServerRequestInterface $request, ?array $routeParams): ResponseInterface|PromiseInterface
     {
+        if (!$this->options->legacySse) {
+            return Guard::json(404, 'Legacy SSE transport is disabled (McpHttpOptions::legacySse)');
+        }
         $refusal = Guard::check($request, $this->options);
         if ($refusal !== null) {
             return $refusal;

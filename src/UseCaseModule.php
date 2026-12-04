@@ -7,6 +7,7 @@ namespace Cohete\UseCase;
 use Cohete\UseCase\Http\McpHttpOptions;
 use Cohete\UseCase\Mcp\McpOptions;
 use Cohete\UseCase\Mcp\SseTransport;
+use Cohete\UseCase\Mcp\StreamableHttpTransport;
 use Cohete\UseCase\Runner\SecretsDestination;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
@@ -23,12 +24,13 @@ use Psr\Log\LoggerInterface;
  *     ]);
  *
  * and add the routes (routes.json) of the handlers you want:
- *     GET  /mcp/sse        Cohete\UseCase\Http\McpSseHandler
- *     POST /mcp/message    Cohete\UseCase\Http\McpMessageHandler
+ *     GET POST DELETE /mcp  Cohete\UseCase\Http\McpStreamableHttpHandler   (the current MCP transport)
+ *     GET  /mcp/sse        Cohete\UseCase\Http\McpSseHandler               (legacy, needs `legacySse: true`)
+ *     POST /mcp/message    Cohete\UseCase\Http\McpMessageHandler           (legacy)
  *     POST /usecases/{name} Cohete\UseCase\Http\UseCaseEndpoint   (optional, only `http: true` use cases)
  *
  * Without `http` options nothing network-facing is defined: console and stdio need none.
- * Call `$container->get(SseTransport::class)` at boot to fail early on a wrong configuration.
+ * Call `$container->get(StreamableHttpTransport::class)` at boot to fail early on a wrong configuration.
  */
 final class UseCaseModule
 {
@@ -59,6 +61,7 @@ final class UseCaseModule
 
         if ($http !== null) {
             $definitions[McpHttpOptions::class] = $http;
+            $definitions[StreamableHttpTransport::class] = static fn (ContainerInterface $c): StreamableHttpTransport => $c->get(UseCases::class)->streamableTransport($http->maxClients);
             $definitions[SseTransport::class] = static fn (ContainerInterface $c): SseTransport => $c->get(UseCases::class)->sseTransport();
         }
 

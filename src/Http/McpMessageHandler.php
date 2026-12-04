@@ -14,6 +14,7 @@ use React\Http\Message\Response;
 use React\Promise\PromiseInterface;
 
 /**
+ * LEGACY transport (enable with `McpHttpOptions(legacySse: true)`).
  * `POST /mcp/message?clientId=...`: the client's JSON-RPC messages. The answer does not come in this
  * response (202) but down the client's SSE stream. Requires authentication.
  */
@@ -27,6 +28,9 @@ final class McpMessageHandler implements HttpRequestHandler
 
     public function __invoke(ServerRequestInterface $request, ?array $routeParams): ResponseInterface|PromiseInterface
     {
+        if (!$this->options->legacySse) {
+            return Guard::json(404, 'Legacy SSE transport is disabled (McpHttpOptions::legacySse)');
+        }
         $refusal = Guard::check($request, $this->options);
         if ($refusal !== null) {
             return $refusal;

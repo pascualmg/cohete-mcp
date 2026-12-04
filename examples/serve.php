@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 use Cohete\HttpServer\Kernel;
 use Cohete\HttpServer\ReactHttpServer;
-use Cohete\UseCase\Mcp\SseTransport;
+use Cohete\UseCase\Mcp\StreamableHttpTransport;
 use React\EventLoop\Loop;
 
 $token = getenv('EXAMPLE_MCP_TOKEN');
@@ -17,7 +17,7 @@ if (!is_string($token) || $token === '') {
 }
 
 $container = (require __DIR__ . '/bootstrap.php')($token);
-$container->get(SseTransport::class); // fail early on a wrong configuration
+$container->get(StreamableHttpTransport::class); // fail early on a wrong configuration
 
 ReactHttpServer::init(
     host: getenv('HOST') ?: '127.0.0.1',

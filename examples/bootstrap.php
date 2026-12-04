@@ -29,7 +29,11 @@ return static function (?string $token = null): Psr\Container\ContainerInterface
         BarRepository::class => new BarRepository(),
         ...UseCaseModule::definitions(
             handlers: [RegisterBar::class, FindBar::class],
-            http: $token === null ? null : new McpHttpOptions(authenticator: new BearerTokenAuthenticator($token)),
+            http: $token === null ? null : new McpHttpOptions(
+                authenticator: new BearerTokenAuthenticator($token),
+                maxClients: (int) (getenv('EXAMPLE_MCP_MAX_CLIENTS') ?: 64),
+                legacySse: getenv('EXAMPLE_LEGACY_SSE') === '1',
+            ),
             // EXAMPLE_MCP_TOOLS=bar_find restricts the tools exposed over MCP (comma-separated).
             mcp: new McpOptions(
                 serverName: 'cohete-usecase-example',

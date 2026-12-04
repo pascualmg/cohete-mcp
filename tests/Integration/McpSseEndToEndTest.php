@@ -10,62 +10,12 @@ use React\Http\Browser;
 use function React\Async\await;
 
 /**
- * End to end against the REAL server (examples/serve.php, a child process) on a free port: the HTTP
+ * LEGACY transport (two endpoints), enabled with EXAMPLE_LEGACY_SSE=1. End to end against the REAL server (examples/serve.php, a child process) on a free port: the HTTP
  * server of Cohete with the MCP over SSE mounted in the same event loop.
  */
 final class McpSseEndToEndTest extends TestCase
 {
-    private const TOKEN = 'integration-test-token-0123456789';
-
-    /** @var array<int, resource> */
-    private array $processes = [];
-    private string $secretsDir;
-
-    protected function setUp(): void
-    {
-        $this->secretsDir = sys_get_temp_dir() . '/cohete-usecase-e2e-' . bin2hex(random_bytes(4));
-    }
-
-    protected function tearDown(): void
-    {
-        foreach ($this->processes as $p) {
-            proc_terminate($p);
-            proc_close($p);
-        }
-        foreach (glob($this->secretsDir . '/*') ?: [] as $f) {
-            unlink($f);
-        }
-        @rmdir($this->secretsDir);
-    }
-
-    /** Starts examples/serve.php on a free port and waits until it listens. @param array<string, string> $env */
-    private function startServer(array $env = []): string
-    {
-        $probe = stream_socket_server('tcp://127.0.0.1:0');
-        $port = (int) substr((string) strrchr((string) stream_socket_get_name($probe, false), ':'), 1);
-        fclose($probe);
-
-        $process = proc_open(
-            [PHP_BINARY, dirname(__DIR__, 2) . '/examples/serve.php'],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
-            $pipes,
-            dirname(__DIR__, 2),
-            ['PATH' => (string) getenv('PATH'), 'HOST' => '127.0.0.1', 'PORT' => (string) $port, 'EXAMPLE_SECRETS_DIR' => $this->secretsDir] + $env,
-        );
-        $this->assertIsResource($process);
-        $this->processes[] = $process;
-
-        for ($i = 0; $i < 100; $i++) {
-            $socket = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.1);
-            if ($socket !== false) {
-                fclose($socket);
-
-                return "http://127.0.0.1:$port";
-            }
-            usleep(100_000);
-        }
-        $this->fail('The example server did not start');
-    }
+    use StartsExampleServer;
 
     /** @return array<string, mixed> */
     private function initialize(McpSseClient $client): array
@@ -80,10 +30,10 @@ final class McpSseEndToEndTest extends TestCase
         return $init;
     }
 
-    public function test_dado_el_servidor_real_cuando_se_hace_el_ciclo_mcp_completo_entonces_initialize_tools_list_y_tools_call_funcionan_por_sse(): void
+    public function test_dado_el_sse_legacy_activado_cuando_se_hace_el_ciclo_mcp_completo_entonces_initialize_tools_list_y_tools_call_funcionan_por_sse(): void
     {
         // Dado
-        $base = $this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN]);
+        $base = $this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN, 'EXAMPLE_LEGACY_SSE' => '1']);
         $client = new McpSseClient($base, self::TOKEN);
 
         // Cuando
@@ -109,7 +59,7 @@ final class McpSseEndToEndTest extends TestCase
     public function test_cuando_se_llama_a_una_tool_con_entrada_invalida_o_un_dominio_que_falla_entonces_el_resultado_es_de_error_con_su_campo(): void
     {
         // Dado
-        $client = new McpSseClient($this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN]), self::TOKEN);
+        $client = new McpSseClient($this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN, 'EXAMPLE_LEGACY_SSE' => '1']), self::TOKEN);
         $client->open();
         $this->initialize($client);
 
@@ -131,7 +81,7 @@ final class McpSseEndToEndTest extends TestCase
     public function test_dado_un_caso_de_uso_con_secreto_cuando_se_llama_por_mcp_entonces_la_respuesta_no_lo_trae_y_esta_en_un_fichero_0600(): void
     {
         // Dado
-        $client = new McpSseClient($this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN]), self::TOKEN);
+        $client = new McpSseClient($this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN, 'EXAMPLE_LEGACY_SSE' => '1']), self::TOKEN);
         $client->open();
         $this->initialize($client);
 
@@ -156,7 +106,7 @@ final class McpSseEndToEndTest extends TestCase
     public function test_cuando_no_hay_token_o_es_incorrecto_entonces_el_sse_y_los_mensajes_dan_401_y_no_hay_nada_abierto(): void
     {
         // Dado
-        $base = $this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN]);
+        $base = $this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN, 'EXAMPLE_LEGACY_SSE' => '1']);
 
         // Cuando
         $sinToken = (new McpSseClient($base, null))->open();
@@ -197,7 +147,7 @@ final class McpSseEndToEndTest extends TestCase
     public function test_dado_una_lista_blanca_de_tools_cuando_se_pide_la_lista_y_se_llama_a_una_no_permitida_entonces_no_existe(): void
     {
         // Dado
-        $client = new McpSseClient($this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN, 'EXAMPLE_MCP_TOOLS' => 'bar_find']), self::TOKEN);
+        $client = new McpSseClient($this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN, 'EXAMPLE_LEGACY_SSE' => '1', 'EXAMPLE_MCP_TOOLS' => 'bar_find']), self::TOKEN);
         $client->open();
         $this->initialize($client);
 
@@ -215,7 +165,7 @@ final class McpSseEndToEndTest extends TestCase
     public function test_dado_el_endpoint_http_opcional_cuando_se_llama_con_y_sin_token_entonces_solo_responde_a_los_casos_de_uso_http(): void
     {
         // Dado
-        $base = $this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN]);
+        $base = $this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN, 'EXAMPLE_LEGACY_SSE' => '1']);
         $browser = (new Browser())->withRejectErrorResponse(false);
         $auth = ['Authorization' => 'Bearer ' . self::TOKEN];
 
@@ -233,5 +183,17 @@ final class McpSseEndToEndTest extends TestCase
         $this->assertSame(400, $invalid->getStatusCode());
         $this->assertSame(404, $notHttp->getStatusCode(), 'bar:register no esta marcado http');
         $this->assertSame(401, $anon->getStatusCode());
+    }
+
+    public function test_dado_el_servidor_por_defecto_cuando_se_pide_el_sse_legacy_entonces_esta_desactivado_aunque_haya_token(): void
+    {
+        // Dado
+        $base = $this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN]);
+
+        // Cuando
+        $status = (new McpSseClient($base, self::TOKEN))->open();
+
+        // Entonces
+        $this->assertSame(404, $status);
     }
 }

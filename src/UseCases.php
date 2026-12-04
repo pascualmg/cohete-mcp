@@ -9,6 +9,7 @@ use Cohete\UseCase\Mcp\McpOptions;
 use Cohete\UseCase\Mcp\McpServerFactory;
 use Cohete\UseCase\Mcp\SseTransport;
 use Cohete\UseCase\Mcp\StdioTransport;
+use Cohete\UseCase\Mcp\StreamableHttpTransport;
 use Cohete\UseCase\Runner\SecretsDestination;
 use Cohete\UseCase\Runner\UseCaseRunner;
 use Psr\Container\ContainerInterface;
@@ -70,7 +71,22 @@ final class UseCases
     }
 
     /**
-     * MCP over SSE, bound to a transport that Cohete's HTTP handlers feed. No socket of its own.
+     * MCP over Streamable HTTP (the current transport), bound to a transport that Cohete's
+     * `McpStreamableHttpHandler` feeds. No socket of its own. Normally built through UseCaseModule.
+     */
+    public function streamableTransport(int $maxSessions = 64): StreamableHttpTransport
+    {
+        $transport = new StreamableHttpTransport($this->logger, $maxSessions);
+        $server = McpServerFactory::create($this->catalog, $this->runner, $this->container, $this->logger, $this->mcp);
+        $server->getProtocol()->bindTransport($transport);
+        $server->getSessionManager()->startGcTimer();
+        $transport->listen();
+
+        return $transport;
+    }
+
+    /**
+     * LEGACY: MCP over the old two-endpoint SSE transport, bound to a transport that Cohete's HTTP handlers feed. No socket of its own.
      * Normally built through UseCaseModule.
      */
     public function sseTransport(): SseTransport

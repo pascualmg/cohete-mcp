@@ -15,7 +15,10 @@ use Cohete\UseCase\Mcp\Authenticator;
  * - messagePath: where the client POSTs its messages; announced in the `endpoint` SSE event.
  * - publicBaseUrl: `https://mcp.example.com` if the app sits behind a proxy and the URL announced to the
  *   client must not be derived from the request.
- * - maxClients: simultaneous SSE connections; beyond that, 503.
+ * - maxClients: simultaneous SSE connections (legacy) or Streamable HTTP sessions; beyond that, 503.
+ * - legacySse: serve the old two-endpoint SSE transport (`/mcp/sse` + `/mcp/message`). Off by default: the
+ *   Streamable HTTP endpoint (`/mcp`) is the current transport of the MCP spec. With it off, the legacy
+ *   handlers answer 404.
  */
 final readonly class McpHttpOptions
 {
@@ -27,6 +30,7 @@ final readonly class McpHttpOptions
         public ?string $publicBaseUrl = null,
         public int $maxClients = 64,
         public float $keepaliveSeconds = 15.0,
+        public bool $legacySse = false,
     ) {
     }
 }
