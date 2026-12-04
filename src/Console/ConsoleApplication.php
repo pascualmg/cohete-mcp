@@ -68,22 +68,47 @@ final class ConsoleApplication
         }
 
         $exit = null;
-        $this->runner->run($definition, $parsed['input'], $parsed['secretsFile'])->then(
+        $run = new \stdClass();
+        $run->looping = false;
+        /** @var array<int, \Closure(): void> $signals */
+        $signals = [];
+        // A streaming use case prints one line per emitted value (NDJSON with --json) while it runs.
+        $onItem = function (mixed $data) use ($parsed): void {
+            fwrite($this->stdout, ($parsed['json'] ? json_encode($data ?? new \stdClass(), self::JSON) : $this->line($data)) . "\n");
+        };
+        $execution = $this->runner->start($definition, $parsed['input'], $parsed['secretsFile'], $onItem);
+        $execution->outcome->then(
             function (Outcome $outcome) use (&$exit, $parsed): void {
-                fwrite($this->stdout, $parsed['json'] ? $this->json($outcome) : $this->text($outcome));
+                fwrite($this->stdout, $outcome->streamed ? $this->streamedTail($outcome, $parsed['json']) : ($parsed['json'] ? $this->json($outcome) : $this->text($outcome)));
                 $exit = 0;
             },
             function (\Throwable $e) use (&$exit, $parsed, $definition): void {
                 $exit = $this->fail($e instanceof UseCaseError ? $e : $this->runner->toError($e), $parsed['json'], $definition->input->fields);
             },
-        )->then(function (): void {
+        )->then(function () use (&$signals, $run): void {
+            foreach ($signals as $signal => $handler) {
+                Loop::removeSignal($signal, $handler);
+            }
             if ($this->onFinish !== null) {
                 ($this->onFinish)();
             }
-            Loop::stop();
+            if ($run->looping) {
+                Loop::stop(); // only a loop that WE started: stopping someone else's (react/async's scheduler) would break it
+            }
         });
         // Already settled: nothing to wait for (the loop would only wait on connections the app left open).
         if ($exit === null) {
+            // Ctrl-C (or SIGTERM) cancels: a streaming use case is unsubscribed, so the producer stops.
+            foreach ([SIGINT, SIGTERM] as $signal) {
+                $handler = static fn () => $execution->cancel();
+                try {
+                    Loop::addSignal($signal, $handler);
+                    $signals[$signal] = $handler;
+                } catch (\Throwable) {
+                    // no pcntl: no signals
+                }
+            }
+            $run->looping = true;
             Loop::run();
         }
 
@@ -116,6 +141,24 @@ final class ConsoleApplication
         fwrite($this->stderr, $out);
 
         return $e->kind()->exitCode();
+    }
+
+    /** The last value was already printed as the last item; only the secrets location is left to say. */
+    private function streamedTail(Outcome $o, bool $json): string
+    {
+        if ($o->secretsFile === null) {
+            return '';
+        }
+
+        return $json
+            ? json_encode(['secrets_file' => $o->secretsFile], self::JSON) . "\n"
+            : "The secrets are in {$o->secretsFile} (0600). Hand them over through a safe channel and delete the file.\n";
+    }
+
+    /** One line for one emitted value: a scalar as is, anything else as compact JSON. */
+    private function line(mixed $data): string
+    {
+        return is_string($data) ? $data : $this->scalar($data);
     }
 
     private function json(Outcome $o): string

@@ -66,8 +66,8 @@ final class UseCases
     /** MCP over stdio. Blocks until the client closes stdin. stdout is the protocol: logs go to stderr. */
     public function serveStdio(): void
     {
-        $server = McpServerFactory::create($this->catalog, $this->runner, $this->container, $this->logger, $this->mcp);
-        $server->listen(new StdioTransport());
+        McpServerFactory::create($this->catalog, $this->runner, $this->container, $this->logger, $this->mcp)
+            ->serve(new StdioTransport());
     }
 
     /**
@@ -77,10 +77,7 @@ final class UseCases
     public function streamableTransport(int $maxSessions = 64): StreamableHttpTransport
     {
         $transport = new StreamableHttpTransport($this->logger, $maxSessions);
-        $server = McpServerFactory::create($this->catalog, $this->runner, $this->container, $this->logger, $this->mcp);
-        $server->getProtocol()->bindTransport($transport);
-        $server->getSessionManager()->startGcTimer();
-        $transport->listen();
+        McpServerFactory::create($this->catalog, $this->runner, $this->container, $this->logger, $this->mcp)->bind($transport);
 
         return $transport;
     }
@@ -92,10 +89,7 @@ final class UseCases
     public function sseTransport(): SseTransport
     {
         $transport = new SseTransport($this->logger);
-        $server = McpServerFactory::create($this->catalog, $this->runner, $this->container, $this->logger, $this->mcp);
-        $server->getProtocol()->bindTransport($transport);
-        $server->getSessionManager()->startGcTimer();
-        $transport->listen();
+        McpServerFactory::create($this->catalog, $this->runner, $this->container, $this->logger, $this->mcp)->bind($transport);
 
         return $transport;
     }

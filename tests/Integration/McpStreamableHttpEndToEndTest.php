@@ -26,7 +26,7 @@ final class McpStreamableHttpEndToEndTest extends TestCase
         $this->assertStringStartsWith('application/json', $initResponse->getHeaderLine('Content-Type'), 'Con ambos en Accept, JSON');
         $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $initResponse->getHeaderLine('Mcp-Session-Id'));
         $this->assertSame('cohete-mcp-example', McpStreamableClient::decode($initResponse)['result']['serverInfo']['name']);
-        $this->assertSame(['bar_find', 'bar_register'], array_map(static fn (array $t) => $t['name'], $list['result']['tools']));
+        $this->assertSame(['bar_find', 'bar_import', 'bar_register', 'logs_follow'], array_map(static fn (array $t) => $t['name'], $list['result']['tools']));
         $this->assertFalse($call['result']['isError']);
         $this->assertSame(['slug' => 'demo', 'name' => 'Demo Bar', 'plan' => 'free'], json_decode($call['result']['content'][0]['text'], true));
     }

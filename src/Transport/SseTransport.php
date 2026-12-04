@@ -22,7 +22,7 @@ use function React\Promise\resolve;
  * open any socket; the HTTP handlers (`McpSseHandler`, `McpMessageHandler`) register clients and push
  * their messages here, and the responses go back down each client's SSE stream.
  */
-final class SseTransport implements ServerTransportInterface
+final class SseTransport implements ServerTransportInterface, RequestScopedTransport
 {
     use EventEmitterTrait;
 
@@ -97,6 +97,16 @@ final class SseTransport implements ServerTransportInterface
         $stream->once('drain', static fn () => $deferred->resolve(null));
 
         return $deferred->promise();
+    }
+
+    /**
+     * One stream per client: the progress of a request goes down the same stream as everything else.
+     *
+     * @return PromiseInterface<mixed>
+     */
+    public function sendForRequest(Message $message, string $sessionId, string|int $requestId): PromiseInterface
+    {
+        return $this->sendMessage($message, $sessionId);
     }
 
     public function close(): void

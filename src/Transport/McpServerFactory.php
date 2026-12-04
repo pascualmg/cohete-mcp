@@ -33,7 +33,7 @@ final class McpServerFactory
         ContainerInterface $container,
         LoggerInterface $logger,
         McpOptions $options = new McpOptions(),
-    ): Server {
+    ): McpServer {
         $logger = new MinLevelLogger($logger);
         $loop = Loop::get();
         $configuration = new Configuration(
@@ -52,6 +52,6 @@ final class McpServerFactory
         $dispatcher = new UseCaseDispatcher($configuration, $registry, $subscriptions, $catalog, $runner, $options->tools);
         $protocol = new Protocol($configuration, $registry, $sessions, $dispatcher, $subscriptions);
 
-        return new Server($configuration, $registry, $protocol, $sessions);
+        return new McpServer(new Server($configuration, $registry, $protocol, $sessions), $dispatcher);
     }
 }

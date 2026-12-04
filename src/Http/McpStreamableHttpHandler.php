@@ -90,32 +90,54 @@ final class McpStreamableHttpHandler implements HttpRequestHandler
         }
 
         $hasRequests = $message instanceof Request || ($message instanceof BatchRequest && $message->hasRequests());
-        $answer = $this->transport->dispatch($message, $sessionId, $hasRequests);
         if (!$hasRequests) {
+            $this->transport->dispatch($message, $sessionId, false);
+
             return new Response(202, $headers, '');
         }
 
-        return $this->wantsStream($request)
-            ? $this->streamed($answer, $headers, $isInitialize ? $sessionId : null)
-            : $answer->then(function (?Message $reply) use ($headers, $isInitialize, $sessionId): ResponseInterface {
-                $this->abandonFailedInitialize($isInitialize, $sessionId, $reply);
+        if ($this->wantsStream($request, $message)) {
+            return $this->streamed($message, $sessionId, $headers, $isInitialize);
+        }
 
-                return new Response(200, ['Content-Type' => 'application/json'] + $headers, json_encode($reply, self::JSON));
-            });
+        return $this->transport->dispatch($message, $sessionId, true)->then(function (?Message $reply) use ($headers, $isInitialize, $sessionId): ResponseInterface {
+            $this->abandonFailedInitialize($isInitialize, $sessionId, $reply);
+
+            return new Response(200, ['Content-Type' => 'application/json'] + $headers, json_encode($reply, self::JSON));
+        });
     }
 
     /**
-     * @param PromiseInterface<Message|null> $answer
+     * The answer as an SSE stream in the response of this POST: the progress of a streaming use case goes first,
+     * as events, then the final response, and the stream ends. If the client drops the connection meanwhile, the
+     * use case is cancelled (its Observable unsubscribed).
+     *
      * @param array<string, string> $headers
      */
-    private function streamed(PromiseInterface $answer, array $headers, ?string $initializingSession): ResponseInterface
+    private function streamed(Message $message, string $sessionId, array $headers, bool $isInitialize): ResponseInterface
     {
         $stream = new ThroughStream();
-        $answer->then(function (?Message $reply) use ($stream, $initializingSession): void {
-            if ($initializingSession !== null) {
-                $this->abandonFailedInitialize(true, $initializingSession, $reply);
+        $requestId = $message instanceof Request ? $message->id : null;
+        $state = new \stdClass();
+        $state->finished = false;
+        if ($requestId !== null) {
+            $this->transport->attachRequestStream($sessionId, $requestId, $stream);
+        }
+        $stream->on('close', function () use ($state, $sessionId, $requestId): void {
+            if (!$state->finished && $requestId !== null) {
+                $this->transport->abortRequest($sessionId, $requestId);
             }
-            $stream->end("event: message\ndata: " . json_encode($reply, self::JSON) . "\n\n");
+        });
+
+        $this->transport->dispatch($message, $sessionId, true)->then(function (?Message $reply) use ($stream, $state, $sessionId, $requestId, $isInitialize): void {
+            $state->finished = true;
+            if ($requestId !== null) {
+                $this->transport->detachRequestStream($sessionId, $requestId);
+            }
+            $this->abandonFailedInitialize($isInitialize, $sessionId, $reply);
+            if ($stream->isWritable()) {
+                $stream->end("event: message\ndata: " . json_encode($reply, self::JSON) . "\n\n");
+            }
         });
 
         return new Response(200, [
@@ -175,13 +197,19 @@ final class McpStreamableHttpHandler implements HttpRequestHandler
         return new Response(204);
     }
 
-    /** SSE only if the client asks for it alone, or lists it before application/json. */
-    private function wantsStream(ServerRequestInterface $request): bool
+    /**
+     * SSE if the client asks for it alone, or lists it before application/json. A call that asks for progress
+     * (`_meta.progressToken`) gets SSE whenever the client accepts it at all: JSON has no room for progress.
+     */
+    private function wantsStream(ServerRequestInterface $request, Message $message): bool
     {
         $accept = strtolower($request->getHeaderLine('Accept'));
         $sse = strpos($accept, 'text/event-stream');
         if ($sse === false) {
             return false;
+        }
+        if ($message instanceof Request && isset($message->params['_meta']['progressToken'])) {
+            return true;
         }
         $json = strpos($accept, 'application/json');
 

@@ -31,11 +31,7 @@ final class McpDispatcherTest extends TestCase
             new ArrayContainer([Calls::class => new Calls()]),
             [Ping::class, Divide::class, SaveProfile::class, FindThing::class, Boom::class, Mint::class, NotForMcp::class],
         );
-        $server = McpServerFactory::create($useCases->catalog(), $useCases->runner(), new ArrayContainer(), new NullLogger(), new McpOptions(tools: $tools));
-        $ref = new \ReflectionObject($server->getProtocol());
-        $prop = $ref->getProperty('dispatcher');
-        $dispatcher = $prop->getValue($server->getProtocol());
-        $this->assertInstanceOf(UseCaseDispatcher::class, $dispatcher);
+        $dispatcher = McpServerFactory::create($useCases->catalog(), $useCases->runner(), new ArrayContainer(), new NullLogger(), new McpOptions(tools: $tools))->dispatcher;
 
         return $dispatcher;
     }

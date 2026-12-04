@@ -25,7 +25,7 @@ use function React\Promise\resolve;
  *
  * Sessions are bounded (`maxSessions`) and expire after `sessionTtl` seconds of inactivity.
  */
-final class StreamableHttpTransport implements ServerTransportInterface
+final class StreamableHttpTransport implements ServerTransportInterface, RequestScopedTransport
 {
     use EventEmitterTrait;
 
@@ -33,6 +33,8 @@ final class StreamableHttpTransport implements ServerTransportInterface
     private array $sessions = [];
     /** @var array<string, ThroughStream> standalone GET streams, one per session */
     private array $streams = [];
+    /** @var array<string, ThroughStream> the SSE response of a POST in flight, by "session:request id" */
+    private array $requestStreams = [];
     /** @var array<string, Deferred<Message>> */
     private array $pending = [];
 
@@ -105,6 +107,36 @@ final class StreamableHttpTransport implements ServerTransportInterface
         });
 
         return true;
+    }
+
+    /** The SSE response of the POST that carries request `$requestId`: its progress is written there. */
+    public function attachRequestStream(string $sessionId, string|int $requestId, ThroughStream $stream): void
+    {
+        $this->requestStreams["$sessionId:$requestId"] = $stream;
+    }
+
+    public function detachRequestStream(string $sessionId, string|int $requestId): void
+    {
+        unset($this->requestStreams["$sessionId:$requestId"]);
+    }
+
+    /** The connection of a request in flight dropped: whoever was working for it must stop. */
+    public function abortRequest(string $sessionId, string|int $requestId): void
+    {
+        $this->detachRequestStream($sessionId, $requestId);
+        $this->emit('request_aborted', [$sessionId, (string) $requestId]);
+    }
+
+    /** Progress and other messages of a request: its own SSE response, else the session's standalone stream, else nowhere. */
+    public function sendForRequest(Message $message, string $sessionId, string|int $requestId): PromiseInterface
+    {
+        $stream = $this->requestStreams["$sessionId:$requestId"] ?? $this->streams[$sessionId] ?? null;
+        if ($stream === null || !$stream->isWritable()) {
+            return resolve(null);
+        }
+        $stream->write("event: message\ndata: " . json_encode($message, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n\n");
+
+        return resolve(null);
     }
 
     /**

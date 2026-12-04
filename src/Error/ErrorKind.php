@@ -12,12 +12,15 @@ enum ErrorKind: string
     case Conflict = 'conflict';
     case RuleViolated = 'rule_violated';
     case Internal = 'internal';
+    /** The client gave up (Ctrl-C, closed connection, `notifications/cancelled`): the work was stopped. */
+    case Cancelled = 'cancelled';
 
     /** Console exit code. 0 is success; 1 is anything unexpected. */
     public function exitCode(): int
     {
         return match ($this) {
             self::Internal => 1,
+            self::Cancelled => 130,
             self::Validation => 2,
             self::NotFound => 3,
             self::Conflict => 4,
@@ -33,6 +36,7 @@ enum ErrorKind: string
             self::Conflict => 409,
             self::RuleViolated => 422,
             self::Internal => 500,
+            self::Cancelled => 499,
         };
     }
 }

@@ -7,4 +7,4 @@ parameters:
         -
             # Same untyped signature as Evenement's emit(): a type would break the override.
             message: '#StdioTransport::emit\(\) has parameter \$event with no type specified#'
-            path: src/Mcp/StdioTransport.php
+            path: src/Transport/StdioTransport.php

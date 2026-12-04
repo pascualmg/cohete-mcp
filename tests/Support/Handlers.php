@@ -115,3 +115,66 @@ final class NotForMcp
         return resolve('x');
     }
 }
+
+final readonly class TickerInput
+{
+    public function __construct(public int $max = 1000)
+    {
+    }
+}
+
+/** Streaming: emits until cancelled. `Calls::$count` says how many times the PRODUCER really emitted. */
+#[UseCase(name: 'stream:ticker', description: 'Emits a progress value every 10 ms')]
+final class Ticker
+{
+    public function __construct(private readonly Calls $calls)
+    {
+    }
+
+    public function __invoke(TickerInput $in): \Rx\Observable
+    {
+        return \Rx\Observable::interval(10)
+            ->take($in->max)
+            ->doOnNext(function (): void {
+                $this->calls->count++;
+            })
+            ->map(static fn (int $n): array => ['progress' => $n + 1, 'total' => $in->max]);
+    }
+}
+
+/** Streaming: 3 progress values and then the result. */
+#[UseCase(name: 'stream:steps', description: 'Three steps and a result')]
+final class Steps
+{
+    public function __invoke(): \Rx\Observable
+    {
+        return \Rx\Observable::interval(5)
+            ->take(3)
+            ->map(static fn (int $n): array => ['progress' => $n + 1, 'total' => 3, 'message' => 'step ' . ($n + 1)])
+            ->concat(\Rx\Observable::of(['done' => true]));
+    }
+}
+
+/** Streaming that fails in the middle, with an exception of the app (mapped by the test's ErrorMapper). */
+#[UseCase(name: 'stream:fails', description: 'Emits two values and fails on the third')]
+final class FailsInTheMiddle
+{
+    public function __invoke(): \Rx\Observable
+    {
+        return \Rx\Observable::interval(5)
+            ->take(3)
+            ->map(static fn (int $n): array => $n === 2 ? throw new OutOfStock('No stock left') : ['n' => $n + 1]);
+    }
+}
+
+/** Streaming with secrets: every value carries one, only the last one may end up (in the file). */
+#[UseCase(name: 'stream:secrets', description: 'Emits tokens', result: Minted::class)]
+final class StreamsSecrets
+{
+    public function __invoke(): \Rx\Observable
+    {
+        return \Rx\Observable::interval(5)
+            ->take(2)
+            ->map(static fn (int $n): Minted => new Minted('item-' . ($n + 1), 'tok_' . ($n + 1)));
+    }
+}

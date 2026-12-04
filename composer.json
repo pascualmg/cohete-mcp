@@ -1,6 +1,6 @@
 {
     "name": "cohete/mcp",
-    "description": "Declare a DDD use case once, expose it as a console command, an MCP tool (stdio and SSE) and, optionally, an HTTP endpoint. Async on ReactPHP.",
+    "description": "Declare a DDD use case once, expose it as a console command, an MCP tool (stdio, Streamable HTTP, SSE) and an HTTP endpoint. Use cases can stream RxPHP Observables. Async on ReactPHP.",
     "type": "library",
     "license": "MIT",
     "require": {
@@ -13,7 +13,8 @@
         "react/event-loop": "^1.5",
         "react/http": "^1.9",
         "react/promise": "^3.0",
-        "react/stream": "^1.4"
+        "react/stream": "^1.4",
+        "reactivex/rxphp": "^2.1"
     },
     "require-dev": {
         "phpunit/phpunit": "^11.0",
@@ -49,13 +50,16 @@
     },
     "keywords": [
         "async",
-        "reactphp",
-        "mcp",
+        "cohete",
         "console",
         "ddd",
-        "use-case",
-        "cohete",
-        "model-context-protocol"
+        "mcp",
+        "model-context-protocol",
+        "observable",
+        "reactphp",
+        "rxphp",
+        "streaming",
+        "use-case"
     ],
     "homepage": "https://github.com/pascualmg/cohete-mcp"
 }

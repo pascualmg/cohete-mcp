@@ -9,6 +9,9 @@ use Cohete\Mcp\Examples\BarAlreadyExists;
 use Cohete\Mcp\Examples\BarNotFound;
 use Cohete\Mcp\Examples\BarRepository;
 use Cohete\Mcp\Examples\FindBar;
+use Cohete\Mcp\Examples\FollowLogs;
+use Cohete\Mcp\Examples\ImportBars;
+use Cohete\Mcp\Examples\TickLog;
 use Cohete\Mcp\Examples\RegisterBar;
 use Cohete\Mcp\Http\McpHttpOptions;
 use Cohete\Mcp\Transport\BearerTokenAuthenticator;
@@ -27,8 +30,9 @@ return static function (?string $token = null): Psr\Container\ContainerInterface
 
     return ContainerFactory::create([
         BarRepository::class => new BarRepository(),
+        TickLog::class => new TickLog(getenv('EXAMPLE_TICKS_FILE') ?: null),
         ...UseCaseModule::definitions(
-            handlers: [RegisterBar::class, FindBar::class],
+            handlers: [RegisterBar::class, FindBar::class, ImportBars::class, FollowLogs::class],
             http: $token === null ? null : new McpHttpOptions(
                 authenticator: new BearerTokenAuthenticator($token),
                 maxClients: (int) (getenv('EXAMPLE_MCP_MAX_CLIENTS') ?: 64),

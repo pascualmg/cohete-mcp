@@ -25,7 +25,7 @@
       # composer.lock pins the dependencies; they are downloaded once, in a fixed-output derivation
       # (the only step with network), and every PHP version of the matrix tests against the same vendor/.
       # After changing composer.lock: set vendorHash to lib.fakeHash, run `nix flake check`, paste the hash it prints.
-      vendorHash = "sha256-4AHyFospIFhtx/MGstfAp11VlC0NZcyYL3cRcPSM4Ww=";
+      vendorHash = "sha256-k4XyutSCRMe2mcpCSSfhurjQVql0h2h5RPgtuJfW/wI=";
 
       vendorFor = pkgs:
         let php = phpEnv pkgs newest;
