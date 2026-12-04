@@ -1,0 +1,61 @@
+{
+    "name": "cohete/usecase",
+    "description": "Declare a DDD use case once, expose it as a console command, an MCP tool (stdio and SSE) and, optionally, an HTTP endpoint. Async on ReactPHP.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "cohete/framework": "^0.2",
+        "php-mcp/server": "^3.3",
+        "psr/container": "^1.0 || ^2.0",
+        "psr/log": "^1.0 || ^2.0 || ^3.0",
+        "react/async": "^4.2",
+        "react/event-loop": "^1.5",
+        "react/http": "^1.9",
+        "react/promise": "^3.0",
+        "react/stream": "^1.4"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.0",
+        "phpstan/phpstan": "^2.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Cohete\\UseCase\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Cohete\\UseCase\\Tests\\": "tests/",
+            "Cohete\\UseCase\\Examples\\": "examples/src/"
+        },
+        "classmap": [
+            "tests/Support/Handlers.php"
+        ]
+    },
+    "authors": [
+        {
+            "name": "Pascual Munoz",
+            "homepage": "https://pascualmg.dev"
+        }
+    ],
+    "minimum-stability": "stable",
+    "config": {
+        "sort-packages": true
+    },
+    "scripts": {
+        "test": "vendor/bin/phpunit",
+        "analyse": "vendor/bin/phpstan analyse"
+    },
+    "keywords": [
+        "async",
+        "reactphp",
+        "mcp",
+        "console",
+        "ddd",
+        "use-case",
+        "cohete",
+        "model-context-protocol"
+    ],
+    "homepage": "https://github.com/pascualmg/cohete-usecase"
+}
