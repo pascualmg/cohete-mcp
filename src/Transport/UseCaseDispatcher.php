@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Cohete\Mcp\Transport;
 
 use Cohete\Mcp\Catalog;
+use Cohete\Mcp\Channel;
 use Cohete\Mcp\Definition;
-use Cohete\Mcp\Error\UseCaseError;
+use Cohete\Mcp\Invocation;
+use Cohete\Mcp\Principal;
 use Cohete\Mcp\Runner\UseCaseRunner;
 use Cohete\Mcp\Runner\Execution;
 use PhpMcp\Schema\Content\TextContent;
@@ -17,7 +19,6 @@ use PhpMcp\Schema\Request\CallToolRequest;
 use PhpMcp\Schema\Request\ListToolsRequest;
 use PhpMcp\Schema\Result\CallToolResult;
 use PhpMcp\Schema\Result\ListToolsResult;
-use PhpMcp\Schema\Tool;
 use PhpMcp\Schema\ToolAnnotations;
 use PhpMcp\Server\Configuration;
 use PhpMcp\Server\Dispatcher;
@@ -35,6 +36,8 @@ use function React\Async\await;
  * - The arguments are validated by the same InputSpec as the console, so a validation error comes back
  *   as a tool result with `fields`, which a model can read and correct, not as an opaque JSON-RPC error.
  * - Every failure is a UseCaseError rendered the same way: `isError: true` and `{"error": {...}}`.
+ * - The use case gets an Invocation with channel `mcp` and the Principal of the session (see `setPrincipals`).
+ * - A use case with an output schema publishes it (`outputSchema`) and answers with `structuredContent` too.
  */
 final class UseCaseDispatcher extends Dispatcher
 {
@@ -43,6 +46,8 @@ final class UseCaseDispatcher extends Dispatcher
     /** @var array<string, array<string, Execution>> session id => request id => call in flight */
     private array $inflight = [];
     private ?\Closure $notifier = null;
+    /** @var \Closure(string|null): ?Principal */
+    private \Closure $principals;
 
     /** @param list<string>|null $allowed */
     public function __construct(
@@ -54,6 +59,7 @@ final class UseCaseDispatcher extends Dispatcher
         ?array $allowed = null,
     ) {
         parent::__construct($configuration, $registry, $subscriptionManager);
+        $this->principals = static fn (?string $sessionId): ?Principal => null;
 
         foreach ($allowed ?? [] as $name) {
             if ($catalog->get($name) === null && $catalog->getByMcpName($name) === null) {
@@ -78,11 +84,15 @@ final class UseCaseDispatcher extends Dispatcher
     {
         $tools = [];
         foreach ($this->tools as $name => $def) {
-            $tools[] = Tool::make(
+            $tools[] = new UseCaseTool(
                 $name,
-                $def->input->jsonSchema(),
+                $def->inputSchema(),
                 $def->description !== '' ? $def->description : null,
-                ToolAnnotations::make(readOnlyHint: $def->readOnly),
+                // destructiveHint / idempotentHint only mean something when the tool writes (MCP spec).
+                $def->readOnly
+                    ? ToolAnnotations::make(readOnlyHint: true)
+                    : ToolAnnotations::make(readOnlyHint: false, destructiveHint: $def->destructive, idempotentHint: $def->idempotent),
+                $def->outputSchema,
             );
         }
 
@@ -106,6 +116,12 @@ final class UseCaseDispatcher extends Dispatcher
             return;
         }
         parent::handleNotification($notification, $session);
+    }
+
+    /** Who is behind a session: `fn (?string $sessionId): ?Principal`. Without it, nobody is identified. */
+    public function setPrincipals(\Closure $principals): void
+    {
+        $this->principals = $principals;
     }
 
     /** Receives the messages a running use case sends the client (progress): `fn (Message, sessionId, requestId)`. */
@@ -160,14 +176,20 @@ final class UseCaseDispatcher extends Dispatcher
             };
         }
 
-        $execution = $this->runner->start($def, $request->arguments, null, $onItem);
+        $invocation = Invocation::of(Channel::Mcp, ($this->principals)($sessionId));
+        $execution = $this->runner->start($def, $request->arguments, null, $onItem, $invocation);
         if ($sessionId !== null && $requestId !== null) {
             $this->inflight[$sessionId][(string) $requestId] = $execution;
         }
         try {
             $outcome = await($execution->outcome);
+            $payload = $outcome->toPayload() ?? new \stdClass();
+            $text = new TextContent($this->encode($payload));
+            if ($def->outputSchema !== null && (is_array($payload) || $payload instanceof \stdClass)) {
+                return new StructuredToolResult($text, $payload === [] ? new \stdClass() : $payload);
+            }
 
-            return CallToolResult::success([new TextContent($this->encode($outcome->toPayload() ?? new \stdClass()))]);
+            return CallToolResult::success([$text]);
         } catch (\Throwable $e) {
             $error = $this->runner->toError($e);
 

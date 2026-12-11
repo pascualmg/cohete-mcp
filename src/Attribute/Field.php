@@ -11,6 +11,8 @@ use Attribute;
  * Type, required, default and enum come from the PHP type itself; this adds the rest.
  *
  * - items: type of the elements of an `array` property: 'string', 'int', 'float', 'bool' or a DTO class.
+ * - format: JSON Schema `format` of the property (see `Cohete\Mcp\Schema\Format`: uri, email, date, cents...).
+ *   Also on the properties of a result class, for the output schema.
  */
 #[Attribute(Attribute::TARGET_PROPERTY | Attribute::TARGET_PARAMETER)]
 final readonly class Field
@@ -24,6 +26,7 @@ final readonly class Field
         public ?string $pattern = null,
         public ?string $items = null,
         public mixed $example = null,
+        public ?string $format = null,
     ) {
     }
 }

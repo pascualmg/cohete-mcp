@@ -25,12 +25,14 @@ final class InputSpec
 {
     /** @var array<class-string, self> */
     private static array $cache = [];
+    /** @var array<class-string, self> */
+    private static array $outputCache = [];
 
     /**
      * @param class-string $class
      * @param list<FieldSpec> $fields
      */
-    private function __construct(public readonly string $class, public readonly array $fields)
+    private function __construct(public readonly string $class, public readonly array $fields, public readonly bool $output = false)
     {
     }
 
@@ -38,6 +40,43 @@ final class InputSpec
     public static function forClass(string $class): self
     {
         return self::$cache[$class] ??= self::read($class);
+    }
+
+    /**
+     * A RESULT class, described for the output schema with the same engine: its public properties (as the
+     * ResultNormalizer serializes them), without the `#[Secret]` ones, which never leave. Every property is
+     * present in an output, so all of them are required. A type the input does not support becomes "any value"
+     * instead of failing: the output schema describes, it does not validate.
+     *
+     * @param class-string $class
+     */
+    public static function forOutput(string $class): self
+    {
+        if (isset(self::$outputCache[$class])) {
+            return self::$outputCache[$class];
+        }
+        $ref = new ReflectionClass($class);
+        $promoted = [];
+        foreach ($ref->getConstructor()?->getParameters() ?? [] as $param) {
+            $promoted[$param->getName()] = $param;
+        }
+        $fields = [];
+        foreach ($ref->getProperties(\ReflectionProperty::IS_PUBLIC) as $prop) {
+            if ($prop->isStatic()) {
+                continue;
+            }
+            $param = $prop->isPromoted() ? ($promoted[$prop->getName()] ?? null) : null;
+            if ($prop->getAttributes(Secret::class) !== [] || ($param?->getAttributes(Secret::class) ?? []) !== []) {
+                continue;
+            }
+            try {
+                $fields[] = self::readField($class, $prop, true);
+            } catch (LogicException) {
+                $fields[] = new FieldSpec(name: $prop->getName(), type: 'mixed', nullable: false, required: true, hasDefault: false, default: null, description: '', secret: false);
+            }
+        }
+
+        return self::$outputCache[$class] = new self($class, $fields, true);
     }
 
     /** A use case without arguments. */
@@ -59,7 +98,7 @@ final class InputSpec
     }
 
     /** @param class-string $class */
-    private static function readField(string $class, ReflectionParameter $p): FieldSpec
+    private static function readField(string $class, ReflectionParameter|\ReflectionProperty $p, bool $output = false): FieldSpec
     {
         $type = $p->getType();
         if ($type !== null && !$type instanceof ReflectionNamedType) {
@@ -90,6 +129,9 @@ final class InputSpec
                     'string' => 'string', 'int' => 'integer', 'float' => 'number', 'bool' => 'boolean', 'array' => 'array',
                     default => throw new LogicException("$class::\${$p->getName()}: type $typeName is not supported in a use case input"),
                 };
+            } elseif ($output && enum_exists($typeName) && !is_subclass_of($typeName, \BackedEnum::class)) {
+                $enumValues = array_map(static fn (\UnitEnum $c) => $c->name, $typeName::cases()); // the normalizer gives the name
+                $json = 'string';
             } elseif (enum_exists($typeName)) {
                 if (!is_subclass_of($typeName, \BackedEnum::class)) {
                     throw new LogicException("$class::\${$p->getName()}: only backed enums are supported");
@@ -113,13 +155,13 @@ final class InputSpec
             $nested = $itemsType === 'object' ? $field->items : null;
         }
 
-        $hasDefault = $p->isDefaultValueAvailable();
+        $hasDefault = !$output && $p instanceof ReflectionParameter && $p->isDefaultValueAvailable();
 
         return new FieldSpec(
             name: $p->getName(),
             type: $json,
             nullable: $nullable && $typeName !== 'mixed',
-            required: !$hasDefault && !$nullable,
+            required: $output || (!$hasDefault && !$nullable),
             hasDefault: $hasDefault,
             default: $hasDefault ? $p->getDefaultValue() : null,
             description: $field->description,
@@ -135,6 +177,8 @@ final class InputSpec
             maximum: $field->maximum,
             pattern: $field->pattern,
             example: $field->example,
+            format: $field->format,
+            output: $output,
         );
     }
 

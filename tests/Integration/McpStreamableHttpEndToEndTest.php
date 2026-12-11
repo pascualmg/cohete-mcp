@@ -26,7 +26,7 @@ final class McpStreamableHttpEndToEndTest extends TestCase
         $this->assertStringStartsWith('application/json', $initResponse->getHeaderLine('Content-Type'), 'Con ambos en Accept, JSON');
         $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $initResponse->getHeaderLine('Mcp-Session-Id'));
         $this->assertSame('cohete-mcp-example', McpStreamableClient::decode($initResponse)['result']['serverInfo']['name']);
-        $this->assertSame(['bar_find', 'bar_import', 'bar_register', 'logs_follow'], array_map(static fn (array $t) => $t['name'], $list['result']['tools']));
+        $this->assertSame(['bar_find', 'bar_import', 'bar_register', 'bar_unpublish', 'logs_follow'], array_map(static fn (array $t) => $t['name'], $list['result']['tools']));
         $this->assertFalse($call['result']['isError']);
         $this->assertSame(['slug' => 'demo', 'name' => 'Demo Bar', 'plan' => 'free'], json_decode($call['result']['content'][0]['text'], true));
     }
@@ -169,5 +169,33 @@ final class McpStreamableHttpEndToEndTest extends TestCase
         $this->assertStringStartsWith('text/event-stream', $first->getHeaderLine('Content-Type'));
         $this->assertSame(409, $second->getStatusCode());
         $this->assertSame(406, $noAccept->getStatusCode());
+    }
+
+    public function test_dado_el_ejemplo_cuando_se_despublica_un_bar_por_mcp_entonces_exige_confirmar_y_responde_con_quien_fue_y_salida_estructurada(): void
+    {
+        // Dado
+        $client = new McpStreamableClient($this->startServer(['EXAMPLE_MCP_TOKEN' => self::TOKEN]), self::TOKEN);
+        $client->initialize();
+
+        // Cuando
+        $tools = [];
+        foreach ($client->request('tools/list')['result']['tools'] as $t) {
+            $tools[$t['name']] = $t;
+        }
+        $unconfirmed = $client->request('tools/call', ['name' => 'bar_unpublish', 'arguments' => ['slug' => 'demo']]);
+        $confirmed = $client->request('tools/call', ['name' => 'bar_unpublish', 'arguments' => ['slug' => 'demo', 'confirm' => 'demo']]);
+
+        // Entonces
+        $unpublish = $tools['bar_unpublish'];
+        $this->assertTrue($unpublish['annotations']['destructiveHint']);
+        $this->assertTrue($unpublish['annotations']['idempotentHint']);
+        $this->assertContains('confirm', $unpublish['inputSchema']['required']);
+        $this->assertSame('uri', $unpublish['outputSchema']['properties']['url']['format']);
+        $this->assertSame('date-time', $unpublish['outputSchema']['properties']['unpublishedAt']['format']);
+        $this->assertTrue($unconfirmed['result']['isError']);
+        $this->assertSame('confirmation_required', json_decode($unconfirmed['result']['content'][0]['text'], true)['error']['code']);
+        $this->assertFalse($confirmed['result']['isError']);
+        $this->assertSame('demo', $confirmed['result']['structuredContent']['slug']);
+        $this->assertSame('Example operator', $confirmed['result']['structuredContent']['by']);
     }
 }

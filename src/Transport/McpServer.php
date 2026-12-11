@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cohete\Mcp\Transport;
 
+use Cohete\Mcp\Principal;
 use PhpMcp\Schema\JsonRpc\Message;
 use PhpMcp\Server\Contracts\ServerTransportInterface;
 use PhpMcp\Server\Server;
@@ -26,6 +27,9 @@ final class McpServer
     {
         $this->server->getProtocol()->bindTransport($transport);
         $this->wire($transport);
+        if ($transport instanceof KnowsPrincipals) {
+            $this->dispatcher->setPrincipals(static fn (?string $sessionId): ?Principal => $sessionId === null ? null : $transport->principalOf($sessionId));
+        }
         $transport->on('client_disconnected', fn (string $sessionId) => $this->dispatcher->cancelSession($sessionId));
         $transport->on('request_aborted', fn (string $sessionId, string $requestId) => $this->dispatcher->cancel($sessionId, $requestId));
         $this->server->getSessionManager()->startGcTimer();

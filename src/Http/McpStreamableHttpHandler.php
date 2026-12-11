@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cohete\Mcp\Http;
 
 use Cohete\HttpServer\HttpRequestHandler;
+use Cohete\Mcp\Principal;
 use Cohete\Mcp\Transport\StreamableHttpTransport;
 use PhpMcp\Schema\JsonRpc\BatchRequest;
 use PhpMcp\Schema\JsonRpc\Error;
@@ -28,7 +29,8 @@ use React\Stream\ThroughStream;
  * - GET: the session's standalone SSE stream (server to client). One per session.
  * - DELETE: closes the session.
  *
- * Same protection as the legacy SSE endpoints: Bearer required, Origin checked, sessions bounded.
+ * Same protection as the legacy SSE endpoints: Bearer required, Origin checked, sessions bounded. A session belongs
+ * to the Principal that opened it: another principal's requests with its id get 404, as if it did not exist.
  *
  * Route: {"method": "GET POST DELETE", "path": "/mcp", "handler": "Cohete\\Mcp\\Http\\McpStreamableHttpHandler"}
  */
@@ -45,21 +47,21 @@ final class McpStreamableHttpHandler implements HttpRequestHandler
 
     public function __invoke(ServerRequestInterface $request, ?array $routeParams): ResponseInterface|PromiseInterface
     {
-        $refusal = Guard::check($request, $this->options);
-        if ($refusal !== null) {
-            return $refusal;
+        $principal = Guard::authenticate($request, $this->options);
+        if (!$principal instanceof Principal) {
+            return $principal;
         }
 
         return match (strtoupper($request->getMethod())) {
-            'POST' => $this->post($request),
-            'GET' => $this->get($request),
-            'DELETE' => $this->delete($request),
+            'POST' => $this->post($request, $principal),
+            'GET' => $this->get($request, $principal),
+            'DELETE' => $this->delete($request, $principal),
             default => Guard::json(405, 'Method not allowed', ['Allow' => 'GET, POST, DELETE']),
         };
     }
 
     /** @return ResponseInterface|PromiseInterface<ResponseInterface> */
-    private function post(ServerRequestInterface $request): ResponseInterface|PromiseInterface
+    private function post(ServerRequestInterface $request, Principal $principal): ResponseInterface|PromiseInterface
     {
         $body = (string) $request->getBody();
         if ($body === '') {
@@ -74,7 +76,7 @@ final class McpStreamableHttpHandler implements HttpRequestHandler
         $isInitialize = $message instanceof Request && $message->method === 'initialize';
         $headers = [];
         if ($isInitialize) {
-            $sessionId = $this->transport->openSession();
+            $sessionId = $this->transport->openSession($principal);
             if ($sessionId === null) {
                 return Guard::json(503, 'Too many MCP sessions');
             }
@@ -84,7 +86,7 @@ final class McpStreamableHttpHandler implements HttpRequestHandler
             if ($sessionId === '') {
                 return Guard::json(400, 'Missing Mcp-Session-Id header');
             }
-            if (!$this->transport->hasSession($sessionId)) {
+            if (!$this->transport->ownsSession($sessionId, $principal)) {
                 return Guard::json(404, 'Unknown or expired session');
             }
         }
@@ -154,7 +156,7 @@ final class McpStreamableHttpHandler implements HttpRequestHandler
         }
     }
 
-    private function get(ServerRequestInterface $request): ResponseInterface
+    private function get(ServerRequestInterface $request, Principal $principal): ResponseInterface
     {
         if (!str_contains(strtolower($request->getHeaderLine('Accept')), 'text/event-stream')) {
             return Guard::json(406, 'Accept must include text/event-stream');
@@ -163,7 +165,7 @@ final class McpStreamableHttpHandler implements HttpRequestHandler
         if ($sessionId === '') {
             return Guard::json(400, 'Missing Mcp-Session-Id header');
         }
-        if (!$this->transport->hasSession($sessionId)) {
+        if (!$this->transport->ownsSession($sessionId, $principal)) {
             return Guard::json(404, 'Unknown or expired session');
         }
         $stream = new ThroughStream();
@@ -184,13 +186,13 @@ final class McpStreamableHttpHandler implements HttpRequestHandler
         ], $stream);
     }
 
-    private function delete(ServerRequestInterface $request): ResponseInterface
+    private function delete(ServerRequestInterface $request, Principal $principal): ResponseInterface
     {
         $sessionId = $request->getHeaderLine(self::SESSION_HEADER);
         if ($sessionId === '') {
             return Guard::json(400, 'Missing Mcp-Session-Id header');
         }
-        if (!$this->transport->closeSession($sessionId)) {
+        if (!$this->transport->ownsSession($sessionId, $principal) || !$this->transport->closeSession($sessionId)) {
             return Guard::json(404, 'Unknown or expired session');
         }
 

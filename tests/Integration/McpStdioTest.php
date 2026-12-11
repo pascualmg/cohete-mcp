@@ -41,7 +41,7 @@ final class McpStdioTest extends TestCase
             $responses[$decoded['id']] = $decoded;
         }
         $this->assertSame([1, 2, 3], array_keys($responses));
-        $this->assertSame(['bar_find', 'bar_import', 'bar_register', 'logs_follow'], array_map(static fn (array $t) => $t['name'], $responses[2]['result']['tools']));
+        $this->assertSame(['bar_find', 'bar_import', 'bar_register', 'bar_unpublish', 'logs_follow'], array_map(static fn (array $t) => $t['name'], $responses[2]['result']['tools']));
         $this->assertSame('Demo Bar', json_decode($responses[3]['result']['content'][0]['text'], true)['name']);
     }
 }

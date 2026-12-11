@@ -17,6 +17,8 @@ final readonly class FieldSpec
      * @param class-string|null $nestedClass DTO of an `object` property, or of the elements of an `array`
      * @param 'string'|'integer'|'number'|'boolean'|'object'|null $itemsType type of the elements of an `array`
      * @param class-string|null $dateClass property typed as DateTimeInterface
+     * @param string|null $format JSON Schema `format` (`#[Field(format: ...)]`); `date-time` is implied by $dateClass
+     * @param bool $output a property of a RESULT class: nested DTOs are read as results too, no default is published
      */
     public function __construct(
         public string $name,
@@ -38,6 +40,8 @@ final readonly class FieldSpec
         public int|float|null $maximum = null,
         public ?string $pattern = null,
         public mixed $example = null,
+        public ?string $format = null,
+        public bool $output = false,
     ) {
     }
 
@@ -59,8 +63,9 @@ final readonly class FieldSpec
         if ($this->description !== '') {
             $s['description'] = $this->description;
         }
-        if ($this->dateClass !== null) {
-            $s['format'] = 'date-time';
+        $format = $this->format ?? ($this->dateClass !== null ? 'date-time' : null);
+        if ($format !== null) {
+            $s['format'] = $format;
         }
         if ($this->enumValues !== null) {
             $s['enum'] = $this->nullable ? [...$this->enumValues, null] : $this->enumValues;
@@ -71,19 +76,19 @@ final readonly class FieldSpec
             }
         }
         if ($this->type === 'object' && $this->nestedClass !== null) {
-            $s = [...$s, ...InputSpec::forClass($this->nestedClass)->jsonSchema()];
+            $s = [...$s, ...$this->nested($this->nestedClass)->jsonSchema()];
             if ($this->nullable) {
                 $s['type'] = ['object', 'null'];
             }
         }
         if ($this->type === 'array') {
             if ($this->itemsType === 'object' && $this->nestedClass !== null) {
-                $s['items'] = InputSpec::forClass($this->nestedClass)->jsonSchema();
+                $s['items'] = $this->nested($this->nestedClass)->jsonSchema();
             } elseif ($this->itemsType !== null) {
                 $s['items'] = ['type' => $this->itemsType];
             }
         }
-        if ($this->hasDefault) {
+        if ($this->hasDefault && !$this->output) {
             $d = $this->default instanceof \BackedEnum ? $this->default->value : $this->default;
             if (is_scalar($d) || is_array($d) || $d === null) {
                 $s['default'] = $d;
@@ -94,5 +99,11 @@ final readonly class FieldSpec
         }
 
         return $s;
+    }
+
+    /** @param class-string $class */
+    private function nested(string $class): InputSpec
+    {
+        return $this->output ? InputSpec::forOutput($class) : InputSpec::forClass($class);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cohete\Mcp\Transport;
 
+use Cohete\Mcp\Principal;
 use Evenement\EventEmitterTrait;
 use PhpMcp\Schema\JsonRpc\Message;
 use PhpMcp\Server\Contracts\ServerTransportInterface;
@@ -22,12 +23,14 @@ use function React\Promise\resolve;
  * open any socket; the HTTP handlers (`McpSseHandler`, `McpMessageHandler`) register clients and push
  * their messages here, and the responses go back down each client's SSE stream.
  */
-final class SseTransport implements ServerTransportInterface, RequestScopedTransport
+final class SseTransport implements ServerTransportInterface, RequestScopedTransport, KnowsPrincipals
 {
     use EventEmitterTrait;
 
     /** @var array<string, ThroughStream> */
     private array $streams = [];
+    /** @var array<string, Principal> client id => who opened its stream */
+    private array $principals = [];
 
     public function __construct(private readonly LoggerInterface $logger = new NullLogger())
     {
@@ -43,21 +46,27 @@ final class SseTransport implements ServerTransportInterface, RequestScopedTrans
         return count($this->streams);
     }
 
-    public function registerClient(string $clientId, ThroughStream $stream): void
+    public function registerClient(string $clientId, ThroughStream $stream, Principal $principal): void
     {
         $this->streams[$clientId] = $stream;
+        $this->principals[$clientId] = $principal;
 
         $stream->on('close', function () use ($clientId): void {
-            unset($this->streams[$clientId]);
+            unset($this->streams[$clientId], $this->principals[$clientId]);
             $this->emit('client_disconnected', [$clientId, 'SSE stream closed']);
         });
         $stream->on('error', function (\Throwable $error) use ($clientId): void {
-            unset($this->streams[$clientId]);
+            unset($this->streams[$clientId], $this->principals[$clientId]);
             $this->emit('error', [new TransportException("SSE error: {$error->getMessage()}", 0, $error), $clientId]);
             $this->emit('client_disconnected', [$clientId, 'SSE stream error']);
         });
 
         $this->emit('client_connected', [$clientId]);
+    }
+
+    public function principalOf(string $sessionId): ?Principal
+    {
+        return $this->principals[$sessionId] ?? null;
     }
 
     public function isClientConnected(string $clientId): bool

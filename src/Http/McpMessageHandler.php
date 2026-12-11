@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cohete\Mcp\Http;
 
 use Cohete\HttpServer\HttpRequestHandler;
+use Cohete\Mcp\Principal;
 use Cohete\Mcp\Transport\SseTransport;
 use PhpMcp\Schema\JsonRpc\Error;
 use PhpMcp\Schema\JsonRpc\Parser;
@@ -31,16 +32,16 @@ final class McpMessageHandler implements HttpRequestHandler
         if (!$this->options->legacySse) {
             return Guard::json(404, 'Legacy SSE transport is disabled (McpHttpOptions::legacySse)');
         }
-        $refusal = Guard::check($request, $this->options);
-        if ($refusal !== null) {
-            return $refusal;
+        $principal = Guard::authenticate($request, $this->options);
+        if (!$principal instanceof Principal) {
+            return $principal;
         }
 
         $clientId = (string) ($request->getQueryParams()['clientId'] ?? '');
         if ($clientId === '') {
             return Guard::json(400, 'Missing clientId query parameter');
         }
-        if (!$this->transport->isClientConnected($clientId)) {
+        if (!$this->transport->isClientConnected($clientId) || !$this->transport->principalOf($clientId)?->sameAs($principal)) {
             return Guard::json(404, 'Client not connected');
         }
         $body = (string) $request->getBody();

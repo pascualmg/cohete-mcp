@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Cohete\Mcp\Runner;
 
+use Cohete\Mcp\Channel;
 use Cohete\Mcp\Definition;
+use Cohete\Mcp\Invocation;
 use Cohete\Mcp\Error\Cancelled;
 use Cohete\Mcp\Error\InternalError;
 use Cohete\Mcp\Error\RuleViolated;
 use Cohete\Mcp\Error\UseCaseError;
+use Cohete\Mcp\Error\ValidationFailed;
 use Cohete\Mcp\Secret\FileSecretReservation;
 use Cohete\Mcp\Secret\SecretReservation;
 use Psr\Container\ContainerInterface;
@@ -22,8 +25,9 @@ use function React\Promise\reject;
 use function React\Promise\resolve;
 
 /**
- * Runs a use case the same way for every adapter: validate the raw input, claim the secrets destination,
- * invoke the handler, take the secrets out of the result, and translate any failure into a UseCaseError.
+ * Runs a use case the same way for every adapter: validate the raw input (and the confirmation of a destructive
+ * use case), claim the secrets destination, invoke the handler with its Invocation, take the secrets out of the
+ * result, and translate any failure into a UseCaseError.
  */
 final class UseCaseRunner
 {
@@ -39,11 +43,12 @@ final class UseCaseRunner
     /**
      * @param array<mixed> $input raw input: decoded JSON arguments or coerced console options
      * @param string|null $secretsFile explicit destination for the secrets (console `--secrets-file`)
+     * @param Invocation|null $invocation who and through which channel; null = the console, nobody identified
      * @return PromiseInterface<Outcome> rejects ALWAYS with a UseCaseError
      */
-    public function run(Definition $definition, array $input, ?string $secretsFile = null): PromiseInterface
+    public function run(Definition $definition, array $input, ?string $secretsFile = null, ?Invocation $invocation = null): PromiseInterface
     {
-        return $this->start($definition, $input, $secretsFile)->outcome;
+        return $this->start($definition, $input, $secretsFile, null, $invocation)->outcome;
     }
 
     /**
@@ -53,18 +58,31 @@ final class UseCaseRunner
      *
      * @param array<mixed> $input
      * @param (\Closure(mixed, int): void)|null $onItem
+     * @param Invocation|null $invocation who and through which channel; null = the console, nobody identified
      */
-    public function start(Definition $definition, array $input, ?string $secretsFile = null, ?\Closure $onItem = null): Execution
+    public function start(Definition $definition, array $input, ?string $secretsFile = null, ?\Closure $onItem = null, ?Invocation $invocation = null): Execution
     {
         $reservation = null;
         try {
+            $confirmation = null;
+            if ($definition->destructive) {
+                $confirmation = $input[Definition::CONFIRM] ?? null;
+                unset($input[Definition::CONFIRM]);
+            }
             $dto = $definition->input->map($input);
+            if ($definition->destructive) {
+                self::checkConfirmation($definition, $input, $confirmation);
+            }
             $reservation = $this->reserveSecrets($definition, $input, $secretsFile);
 
             $handler = $this->container->get($definition->handler);
             \assert(is_callable($handler));
+            $args = $definition->takesInput ? [$dto] : [];
+            if ($definition->takesInvocation) {
+                $args[] = $invocation ?? Invocation::of(Channel::Console);
+            }
             RxScheduler::ensureDefault(); // before the handler: `Observable::interval()` needs a scheduler when it is CREATED
-            $returned = $definition->input->isEmpty() ? $handler() : $handler($dto);
+            $returned = $handler(...$args);
         } catch (Throwable $e) {
             $reservation?->discard();
 
@@ -165,6 +183,23 @@ final class UseCaseRunner
         };
 
         return new Execution($deferred->promise(), $cancel);
+    }
+
+    /**
+     * A destructive use case runs only if `confirm` repeats the value of the confirmed field (or the use case name).
+     * Here, in the runner, so that no channel can skip it.
+     *
+     * @param array<mixed> $input
+     */
+    private static function checkConfirmation(Definition $d, array $input, mixed $given): void
+    {
+        $expected = $d->confirm !== null ? $input[$d->confirm] ?? null : $d->name;
+        if ($given === null || $given === '') {
+            throw new ValidationFailed("'{$d->name}' is destructive and must be confirmed", [Definition::CONFIRM => $d->confirmationHint()], 'confirmation_required');
+        }
+        if (!is_scalar($given) || !is_scalar($expected) || (string) $given !== (string) $expected) {
+            throw new ValidationFailed("The confirmation of '{$d->name}' does not match", [Definition::CONFIRM => $d->confirmationHint()], 'confirmation_mismatch');
+        }
     }
 
     /** Fails BEFORE running if the use case produces secrets and nobody said where they go. */

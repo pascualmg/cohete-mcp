@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cohete\Mcp\Http;
 
 use Cohete\HttpServer\HttpRequestHandler;
+use Cohete\Mcp\Principal;
 use Cohete\Mcp\Transport\SseTransport;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -31,9 +32,9 @@ final class McpSseHandler implements HttpRequestHandler
         if (!$this->options->legacySse) {
             return Guard::json(404, 'Legacy SSE transport is disabled (McpHttpOptions::legacySse)');
         }
-        $refusal = Guard::check($request, $this->options);
-        if ($refusal !== null) {
-            return $refusal;
+        $principal = Guard::authenticate($request, $this->options);
+        if (!$principal instanceof Principal) {
+            return $principal;
         }
         if ($this->transport->clientCount() >= $this->options->maxClients) {
             return Guard::json(503, 'Too many MCP clients connected');
@@ -41,7 +42,7 @@ final class McpSseHandler implements HttpRequestHandler
 
         $clientId = 'sse_' . bin2hex(random_bytes(16));
         $stream = new ThroughStream();
-        $this->transport->registerClient($clientId, $stream);
+        $this->transport->registerClient($clientId, $stream, $principal);
 
         // Keepalive: proxies and Cloudflare cut idle connections.
         $keepalive = Loop::addPeriodicTimer($this->options->keepaliveSeconds, static function () use ($stream): void {

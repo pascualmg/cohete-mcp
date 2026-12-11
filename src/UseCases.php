@@ -13,6 +13,7 @@ use Cohete\Mcp\Transport\StreamableHttpTransport;
 use Cohete\Mcp\Runner\SecretsDestination;
 use Cohete\Mcp\Runner\UseCaseRunner;
 use Psr\Container\ContainerInterface;
+use Cohete\Mcp\Principal;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -57,16 +58,23 @@ final class UseCases
         return $this->runner;
     }
 
-    /** @param (\Closure(): void)|null $onFinish close pools and connections here, so the process can exit */
-    public function console(string $program = 'bin/console', ?\Closure $onFinish = null): ConsoleApplication
+    /**
+     * @param (\Closure(): void)|null $onFinish close pools and connections here, so the process can exit
+     * @param Principal|null $principal who runs the command, as the app resolves it (e.g. its own global option,
+     *        removed from `$argv` before `run()`). null = nobody identified.
+     */
+    public function console(string $program = 'bin/console', ?\Closure $onFinish = null, ?Principal $principal = null): ConsoleApplication
     {
-        return new ConsoleApplication($this->catalog, $this->runner, $program, onFinish: $onFinish);
+        return new ConsoleApplication($this->catalog, $this->runner, $program, onFinish: $onFinish, principal: $principal);
     }
 
-    /** MCP over stdio. Blocks until the client closes stdin. stdout is the protocol: logs go to stderr. */
-    public function serveStdio(): void
+    /**
+     * MCP over stdio. Blocks until the client closes stdin. stdout is the protocol: logs go to stderr.
+     * stdio has no authentication (it is a child process of its client): `$principal` is who the app says runs it.
+     */
+    public function serveStdio(?Principal $principal = null): void
     {
-        McpServerFactory::create($this->catalog, $this->runner, $this->container, $this->logger, $this->mcp)
+        McpServerFactory::create($this->catalog, $this->runner, $this->container, $this->logger, $this->mcp, $principal)
             ->serve(new StdioTransport());
     }
 

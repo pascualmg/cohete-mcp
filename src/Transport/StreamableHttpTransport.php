@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cohete\Mcp\Transport;
 
+use Cohete\Mcp\Principal;
 use Evenement\EventEmitterTrait;
 use PhpMcp\Schema\JsonRpc\Message;
 use PhpMcp\Server\Contracts\ServerTransportInterface;
@@ -25,12 +26,14 @@ use function React\Promise\resolve;
  *
  * Sessions are bounded (`maxSessions`) and expire after `sessionTtl` seconds of inactivity.
  */
-final class StreamableHttpTransport implements ServerTransportInterface, RequestScopedTransport
+final class StreamableHttpTransport implements ServerTransportInterface, RequestScopedTransport, KnowsPrincipals
 {
     use EventEmitterTrait;
 
     /** @var array<string, float> session id => last activity (unix time) */
     private array $sessions = [];
+    /** @var array<string, Principal|null> session id => who opened it */
+    private array $principals = [];
     /** @var array<string, ThroughStream> standalone GET streams, one per session */
     private array $streams = [];
     /** @var array<string, ThroughStream> the SSE response of a POST in flight, by "session:request id" */
@@ -55,8 +58,8 @@ final class StreamableHttpTransport implements ServerTransportInterface, Request
         return count($this->sessions);
     }
 
-    /** Opens a session, or null if the limit is reached (expired ones are dropped first). */
-    public function openSession(): ?string
+    /** Opens a session for `$principal`, or null if the limit is reached (expired ones are dropped first). */
+    public function openSession(?Principal $principal = null): ?string
     {
         $now = microtime(true);
         foreach ($this->sessions as $id => $last) {
@@ -69,6 +72,7 @@ final class StreamableHttpTransport implements ServerTransportInterface, Request
         }
         $id = bin2hex(random_bytes(16));
         $this->sessions[$id] = $now;
+        $this->principals[$id] = $principal;
         $this->emit('client_connected', [$id]);
 
         return $id;
@@ -79,12 +83,28 @@ final class StreamableHttpTransport implements ServerTransportInterface, Request
         return isset($this->sessions[$id]);
     }
 
+    /** The session exists AND was opened by this same principal. */
+    public function ownsSession(string $id, ?Principal $principal): bool
+    {
+        if (!isset($this->sessions[$id])) {
+            return false;
+        }
+        $owner = $this->principals[$id] ?? null;
+
+        return $owner === null ? $principal === null : $owner->sameAs($principal);
+    }
+
+    public function principalOf(string $sessionId): ?Principal
+    {
+        return $this->principals[$sessionId] ?? null;
+    }
+
     public function closeSession(string $id): bool
     {
         if (!isset($this->sessions[$id])) {
             return false;
         }
-        unset($this->sessions[$id]);
+        unset($this->sessions[$id], $this->principals[$id]);
         $stream = $this->streams[$id] ?? null;
         unset($this->streams[$id]);
         $stream?->close();

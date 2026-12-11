@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Cohete\Mcp\Console;
 
 use Cohete\Mcp\Catalog;
+use Cohete\Mcp\Channel;
 use Cohete\Mcp\Error\UseCaseError;
 use Cohete\Mcp\Error\ValidationFailed;
+use Cohete\Mcp\Invocation;
+use Cohete\Mcp\Principal;
 use Cohete\Mcp\Runner\Outcome;
 use Cohete\Mcp\Runner\UseCaseRunner;
 use React\EventLoop\Loop;
@@ -27,6 +30,8 @@ final class ConsoleApplication
      * @param resource $stdout
      * @param resource $stderr
      * @param (\Closure(): void)|null $onFinish runs when the use case settles, before returning: close pools and connections here
+     * @param Principal|null $principal who runs it, as the APP resolves it (its own global option, the system user...).
+     *        null = nobody identified. The use case gets it in its Invocation, channel `console`.
      */
     public function __construct(
         private readonly Catalog $catalog,
@@ -35,6 +40,7 @@ final class ConsoleApplication
         private $stdout = STDOUT,
         private $stderr = STDERR,
         private readonly ?\Closure $onFinish = null,
+        private readonly ?Principal $principal = null,
     ) {
     }
 
@@ -76,7 +82,7 @@ final class ConsoleApplication
         $onItem = function (mixed $data) use ($parsed): void {
             fwrite($this->stdout, ($parsed['json'] ? json_encode($data ?? new \stdClass(), self::JSON) : $this->line($data)) . "\n");
         };
-        $execution = $this->runner->start($definition, $parsed['input'], $parsed['secretsFile'], $onItem);
+        $execution = $this->runner->start($definition, $parsed['input'], $parsed['secretsFile'], $onItem, Invocation::of(Channel::Console, $this->principal));
         $execution->outcome->then(
             function (Outcome $outcome) use (&$exit, $parsed): void {
                 fwrite($this->stdout, $outcome->streamed ? $this->streamedTail($outcome, $parsed['json']) : ($parsed['json'] ? $this->json($outcome) : $this->text($outcome)));

@@ -13,7 +13,9 @@ use Cohete\Mcp\Examples\FollowLogs;
 use Cohete\Mcp\Examples\ImportBars;
 use Cohete\Mcp\Examples\TickLog;
 use Cohete\Mcp\Examples\RegisterBar;
+use Cohete\Mcp\Examples\UnpublishBar;
 use Cohete\Mcp\Http\McpHttpOptions;
+use Cohete\Mcp\Principal;
 use Cohete\Mcp\Transport\BearerTokenAuthenticator;
 use Cohete\Mcp\Transport\McpOptions;
 use Cohete\Mcp\Runner\SecretsDestination;
@@ -32,9 +34,10 @@ return static function (?string $token = null): Psr\Container\ContainerInterface
         BarRepository::class => new BarRepository(),
         TickLog::class => new TickLog(getenv('EXAMPLE_TICKS_FILE') ?: null),
         ...UseCaseModule::definitions(
-            handlers: [RegisterBar::class, FindBar::class, ImportBars::class, FollowLogs::class],
+            handlers: [RegisterBar::class, FindBar::class, ImportBars::class, FollowLogs::class, UnpublishBar::class],
             http: $token === null ? null : new McpHttpOptions(
-                authenticator: new BearerTokenAuthenticator($token),
+                // The token identifies someone: the use cases get this Principal in their Invocation.
+                authenticator: new BearerTokenAuthenticator([$token => new Principal('example-operator', 'Example operator', ['platform'])]),
                 maxClients: (int) (getenv('EXAMPLE_MCP_MAX_CLIENTS') ?: 64),
                 legacySse: getenv('EXAMPLE_LEGACY_SSE') === '1',
             ),

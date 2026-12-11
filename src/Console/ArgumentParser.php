@@ -18,6 +18,7 @@ use Cohete\Mcp\Schema\FieldSpec;
  */
 final class ArgumentParser
 {
+    /** `--confirm` is reserved too, for destructive use cases only (their input cannot have a `confirm` field). */
     public const RESERVED = ['json', 'help', 'secrets-file'];
 
     /**
@@ -64,6 +65,16 @@ final class ArgumentParser
             $negated = false;
             $fileOf = null;
             $spec = $byOption[$body] ?? null;
+            if ($body === Definition::CONFIRM && $definition->destructive) {
+                // Kept as typed (a string): the runner compares it with the confirmed field.
+                $value = $inline ?? ($args[++$i] ?? null);
+                if ($value === null) {
+                    $errors['--confirm'] = 'Needs a value';
+                } else {
+                    $raw[Definition::CONFIRM] = $value;
+                }
+                continue;
+            }
             if ($body === 'secrets-file') {
                 $value = $inline ?? ($args[++$i] ?? null);
                 if ($value === null) {

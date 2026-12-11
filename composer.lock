@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "58fd3a67b0c13554d640e48f552ba719",
+    "content-hash": "5215fc6987b41a2c416133390c6d6b34",
     "packages": [
         {
             "name": "cohete/framework",

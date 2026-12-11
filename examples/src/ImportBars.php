@@ -11,7 +11,7 @@ use Rx\Observable;
  * A STREAMING use case: it returns an Observable instead of a promise. Every progress value reaches the client as
  * it is emitted (console line, MCP progress notification, SSE/NDJSON event); the LAST value is the result.
  */
-#[UseCase(name: 'bar:import', description: 'Imports bars one by one, reporting progress; the last value is the summary', http: true)]
+#[UseCase(name: 'bar:import', description: 'Imports bars one by one, reporting progress; the last value is the summary', group: 'Bars', mcp: true, http: true)]
 final class ImportBars
 {
     /** @return Observable<array<string, mixed>> */

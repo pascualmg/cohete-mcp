@@ -11,13 +11,26 @@ use React\Promise\PromiseInterface;
 /** In-memory and asynchronous (a short timer stands in for the database), seeded with the bar `demo`. */
 final class BarRepository
 {
-    /** @var array<string, array{slug: string, name: string, plan: string}> */
+    /** @var array<string, array{slug: string, name: string, plan: string, published?: bool}> */
     private array $bars = ['demo' => ['slug' => 'demo', 'name' => 'Demo Bar', 'plan' => 'free']];
 
     /** @return PromiseInterface<array{slug: string, name: string, plan: string}|null> */
     public function find(string $slug): PromiseInterface
     {
         return $this->later(fn () => $this->bars[$slug] ?? null);
+    }
+
+    /** @return PromiseInterface<bool> whether it was published (false: unknown bar) */
+    public function unpublish(string $slug): PromiseInterface
+    {
+        return $this->later(function () use ($slug): bool {
+            if (!isset($this->bars[$slug])) {
+                return false;
+            }
+            $this->bars[$slug]['published'] = false;
+
+            return true;
+        });
     }
 
     /** @return PromiseInterface<null> */

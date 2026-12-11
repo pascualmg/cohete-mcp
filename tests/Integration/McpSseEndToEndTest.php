@@ -48,7 +48,7 @@ final class McpSseEndToEndTest extends TestCase
         $this->assertStringContainsString('/mcp/message?clientId=sse_', (string) $client->endpoint());
         $this->assertSame('cohete-mcp-example', $init['result']['serverInfo']['name']);
         $names = array_map(static fn (array $t) => $t['name'], $list['result']['tools']);
-        $this->assertSame(['bar_find', 'bar_import', 'bar_register', 'logs_follow'], $names);
+        $this->assertSame(['bar_find', 'bar_import', 'bar_register', 'bar_unpublish', 'logs_follow'], $names);
         $register = $list['result']['tools'][2];
         $this->assertSame(['slug', 'name'], $register['inputSchema']['required']);
         $this->assertSame(['free', 'pro'], $register['inputSchema']['properties']['plan']['enum']);

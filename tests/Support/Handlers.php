@@ -13,7 +13,7 @@ use React\Promise\PromiseInterface;
 use function React\Promise\reject;
 use function React\Promise\resolve;
 
-#[UseCase(name: 'ping', description: 'Answers pong', readOnly: true)]
+#[UseCase(name: 'ping', description: 'Answers pong', readOnly: true, mcp: true)]
 final class Ping
 {
     public function __invoke(): PromiseInterface
@@ -22,7 +22,7 @@ final class Ping
     }
 }
 
-#[UseCase(name: 'math:divide', description: 'Divides a by b')]
+#[UseCase(name: 'math:divide', description: 'Divides a by b', mcp: true)]
 final class Divide
 {
     public function __invoke(DivideInput $in): PromiseInterface
@@ -33,7 +33,7 @@ final class Divide
     }
 }
 
-#[UseCase(name: 'profile:save', description: 'Saves a profile')]
+#[UseCase(name: 'profile:save', description: 'Saves a profile', mcp: true)]
 final class SaveProfile
 {
     public function __invoke(ProfileInput $in): PromiseInterface
@@ -42,7 +42,7 @@ final class SaveProfile
     }
 }
 
-#[UseCase(name: 'thing:find', description: 'Finds a thing')]
+#[UseCase(name: 'thing:find', description: 'Finds a thing', mcp: true)]
 final class FindThing
 {
     public function __invoke(IdInput $in): PromiseInterface
@@ -60,7 +60,7 @@ final class CreateThing
     }
 }
 
-#[UseCase(name: 'boom', description: 'Fails with something unexpected')]
+#[UseCase(name: 'boom', description: 'Fails with something unexpected', mcp: true)]
 final class Boom
 {
     public function __invoke(): PromiseInterface
@@ -83,7 +83,7 @@ final class TakeStock
     }
 }
 
-#[UseCase(name: 'vault:mint', description: 'Mints a token that is written to a file, never shown', result: Minted::class)]
+#[UseCase(name: 'vault:mint', description: 'Mints a token that is written to a file, never shown', result: Minted::class, mcp: true)]
 final class Mint
 {
     public function __construct(private readonly Calls $calls)
@@ -176,5 +176,73 @@ final class StreamsSecrets
         return \Rx\Observable::interval(5)
             ->take(2)
             ->map(static fn (int $n): Minted => new Minted('item-' . ($n + 1), 'tok_' . ($n + 1)));
+    }
+}
+
+/** Says who called it and through which channel: the Invocation the runner hands every handler that asks for it. */
+#[UseCase(name: 'who:am-i', description: 'Who is calling', readOnly: true, mcp: true, http: true)]
+final class WhoAmI
+{
+    public function __invoke(\Cohete\Mcp\Invocation $invocation): PromiseInterface
+    {
+        return resolve([
+            'id' => $invocation->principal?->id,
+            'name' => $invocation->principal?->name,
+            'roles' => $invocation->principal?->roles,
+            'channel' => $invocation->channel->value,
+            'request_id' => $invocation->requestId,
+        ]);
+    }
+}
+
+/** Destructive: to run it you type the id of the thing again (`confirm`), in every channel. */
+#[UseCase(name: 'thing:delete', description: 'Deletes a thing', destructive: true, confirm: 'id', idempotent: true, group: 'Things', mcp: true, http: true)]
+final class DeleteThing
+{
+    public function __construct(private readonly Calls $calls)
+    {
+    }
+
+    public function __invoke(IdInput $in, \Cohete\Mcp\Invocation $invocation): PromiseInterface
+    {
+        $this->calls->count++;
+
+        return resolve(['deleted' => $in->id, 'by' => $invocation->principal?->name]);
+    }
+}
+
+/** Destructive with no field to confirm: you confirm by typing the use case's own name. */
+#[UseCase(name: 'things:purge', description: 'Deletes every thing', destructive: true, mcp: true, http: true)]
+final class PurgeThings
+{
+    public function __construct(private readonly Calls $calls)
+    {
+    }
+
+    public function __invoke(): PromiseInterface
+    {
+        $this->calls->count++;
+
+        return resolve(['purged' => true]);
+    }
+}
+
+/** Says nothing about mcp or http: it is only a console command (exposing is opt-in). */
+#[UseCase(name: 'thing:quiet', description: 'Not exposed anywhere but the console')]
+final class Quiet
+{
+    public function __invoke(): PromiseInterface
+    {
+        return resolve(['quiet' => true]);
+    }
+}
+
+/** Has a result class: its output schema is derived from it, and the MCP result carries `structuredContent`. */
+#[UseCase(name: 'ticket:issue', description: 'Issues a ticket', result: Ticket::class, mcp: true, group: 'Tickets')]
+final class IssueTicket
+{
+    public function __invoke(IdInput $in): PromiseInterface
+    {
+        return resolve(new Ticket($in->id, "https://example.test/t/{$in->id}", new \DateTimeImmutable('2026-12-11T10:00:00+00:00'), 1250, null, Level::High, [new Address('Main St 1')]));
     }
 }

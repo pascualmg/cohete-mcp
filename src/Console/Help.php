@@ -32,6 +32,10 @@ final class Help
             $label = '--' . $f->optionName() . ($f->type === 'boolean' && !$f->secret ? '' : ($f->secret ? '-file FILE' : ' <' . self::typeLabel($f) . '>'));
             $rows[] = [$label, self::describe($f)];
         }
+        if ($d->destructive) {
+            $what = $d->confirm !== null && ($f = $d->input->field($d->confirm)) !== null ? 'the value of --' . $f->optionName() : "`{$d->name}`";
+            $rows[] = ['--confirm <string>', "(required) Destructive: type $what again to confirm"];
+        }
         $rows[] = ['--json', 'Print the result as JSON (errors too, on stderr)'];
         $rows[] = ['--help', 'This help'];
         if ($d->resultClass !== null && \Cohete\Mcp\Runner\ResultNormalizer::declaresSecrets($d->resultClass)) {

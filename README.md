@@ -3,7 +3,7 @@
 Declare a DDD use case **once**; get a **console command**, an **MCP tool** (stdio and Streamable HTTP, inside Cohete's own HTTP server) and, optionally, an **HTTP endpoint**. Async on ReactPHP, no code generation, no build. A use case can return a **promise** or an **RxPHP Observable**, and then every adapter streams what it emits.
 
 ```php
-#[UseCase(name: 'bar:register', description: 'Registers a bar', result: BarRegistered::class)]
+#[UseCase(name: 'bar:register', description: 'Registers a bar', result: BarRegistered::class, mcp: true)]
 final class RegisterBar
 {
     public function __invoke(RegisterBarInput $in): PromiseInterface { /* ... */ }
@@ -25,14 +25,17 @@ Every app ends up with a hand-written `bin/console` (option parsing, `--json`, e
 | From | You get |
 |------|---------|
 | the input DTO (types, `?T`, defaults, enums, `#[Field]`) | the JSON Schema of the MCP tool, the console options and `--help`, and the validation (errors per field) |
-| `#[UseCase]` on the invokable handler | the console command name, the MCP tool, the optional HTTP endpoint |
+| `#[UseCase]` on the invokable handler | the console command name and, if it says so (`mcp: true`, `http: true`), the MCP tool and the HTTP endpoint |
+| the `result` class (types, `#[Field(format: ...)]`) | the output schema: MCP `outputSchema` and `structuredContent` |
+| `destructive: true, confirm: 'slug'` | a confirmation the server demands in every channel, and the MCP `destructiveHint` / `idempotentHint` |
+| the `Authenticator` (or the app, for the console and stdio) | a `Principal`, which the handler receives in an `Invocation` with the channel and a request id |
 | `#[Secret]` on a result property | the value never reaches stdout, the MCP response, the HTTP response or the logs: it goes to a 0600 file |
 | `UseCaseError` (`ValidationFailed`, `NotFound`, `Conflict`, `RuleViolated`) | the same error in every channel: exit code, MCP `isError` result, HTTP status |
 
 ## Installation (5 minutes)
 
 ```bash
-composer require cohete/mcp     # needs cohete/framework ^0.2
+composer require cohete/mcp     # needs cohete/framework ^0.2; pins php-mcp/server ~3.3.0 and php-mcp/schema ~1.0.2
 ```
 
 **1. The input DTO** (this is the single source of truth):
@@ -61,7 +64,7 @@ $container = ContainerFactory::create([
     ...UseCaseModule::definitions(
         handlers: [RegisterBar::class, FindBar::class],
         http: new McpHttpOptions(authenticator: BearerTokenAuthenticator::fromEnv('MCP_TOKEN')), // omit: no network endpoints
-        mcp: new McpOptions(serverName: 'my-app', tools: ['bar_find']),                          // allowlist; null = all `mcp: true`
+        mcp: new McpOptions(serverName: 'my-app', tools: ['bar_find']),                          // allowlist on top of `mcp: true`; null = all `mcp: true`
         errorMapper: fn (Throwable $e) => match (true) {                                         // your exceptions -> the four families
             $e instanceof SlugTaken => new Conflict($e->getMessage(), ['slug' => 'Taken'], 'slug_taken'),
             default => null,
@@ -103,6 +106,80 @@ A complete, runnable app is in [`examples/`](examples): `php examples/bin/consol
 | 5 | business rule violated |
 
 Pools and connections your app keeps open stop the process from exiting: close them in `console(onFinish: fn () => $pool->close())`.
+
+## Exposing is opt-in
+
+A use case is a console command and nothing else unless its attribute says otherwise: `mcp` and `http` are `false` by default. Putting a use case on the network is a decision written next to it, never a side effect of registering it.
+
+```php
+#[UseCase(name: 'bar:find', readOnly: true, mcp: true)]               // console + MCP tool
+#[UseCase(name: 'bar:import', mcp: true, http: true)]                 // console + MCP + POST /usecases/bar:import
+#[UseCase(name: 'data:forget', destructive: true)]                    // console only (over SSH)
+```
+
+`McpOptions(tools: [...])` still narrows what MCP lists, on top of that: a tool must say `mcp: true` **and** be in the allowlist.
+
+`group: 'Bars'` names the section a UI shows the use case under (a dashboard). It changes nothing else.
+
+## Who calls: Principal and Invocation
+
+An `Authenticator` answers **who** makes an HTTP request: a `Principal` (`id`, `name`, `roles`), or `null` to refuse it (401). The handler gets it, if it asks, in an `Invocation`: its OPTIONAL last argument (the only one, for a use case without input).
+
+```php
+#[UseCase(name: 'bar:unpublish', destructive: true, confirm: 'slug', mcp: true)]
+final class UnpublishBar
+{
+    public function __invoke(UnpublishBarInput $in, Invocation $invocation): PromiseInterface
+    {
+        // $invocation->principal  ?Principal: who (null = nobody identified)
+        // $invocation->channel    Channel::Console | Channel::Mcp | Channel::Http
+        // $invocation->requestId  unique per call, for the logs
+    }
+}
+```
+
+| Channel | Where the Principal comes from |
+|---------|--------------------------------|
+| HTTP endpoint | the `Authenticator` of `McpHttpOptions`, on every request |
+| MCP Streamable HTTP / legacy SSE | the `Authenticator`, when the session is opened. **The session belongs to that principal**: another principal's requests with its `Mcp-Session-Id` get 404. Principals are compared by id and name, so two tokens without a Principal (both "bearer", no id) count as the SAME one and can use each other's sessions: to really bind a session, give each token a Principal with its own id |
+| Console | the app: `$useCases->console(principal: $operator)`. The library does not parse identities from the command line: the app reads its own global option (and removes it from `$argv`) or the system user. `null` = nobody identified |
+| MCP stdio | the app: `$useCases->serveStdio($principal)`. stdio has no authentication (it is a child process of its client) |
+
+`BearerTokenAuthenticator` maps each token to a Principal: `new BearerTokenAuthenticator([$adaToken => new Principal('op-1', 'Ada', ['platform'])])`. A token given without one (a string, a list, `fromEnv()`) is a principal without id named `bearer`: allowed, not identified. The same token twice refuses to build (`Duplicate bearer token`): one token, one principal. Any other scheme (a session cookie, OIDC) is a class with one method, `authenticate(ServerRequestInterface): ?Principal`.
+
+## Destructive use cases: confirm
+
+`destructive: true` marks a use case that destroys or undoes something (takes a web offline, cuts a service, regenerates tokens). It runs only if the input carries `confirm` equal to the value of the field named by `confirm:`, or, without it, to the use case name. The **runner** checks it, so every channel demands it:
+
+| Channel | How to confirm |
+|---------|----------------|
+| Console | `bin/console bar:unpublish --slug demo --confirm demo` (`--help` says what to type) |
+| MCP | the argument `confirm`, required in the tool's `inputSchema`, with a description that says what to type |
+| HTTP | `{"slug": "demo", "confirm": "demo"}` |
+
+Missing or different: `ValidationFailed` (exit 2, `isError`, 400) with the field `confirm` and the code `confirmation_required` or `confirmation_mismatch`. Nothing runs. Typing the value again is a speed bump for humans and models, not an authorization: who may call it at all is the Authenticator's and the allowlist's business.
+
+Rules checked when the use case is registered (the app does not start otherwise): `confirm:` only with `destructive: true`; it names a required, non-secret string or integer field; `readOnly` and `destructive` exclude each other; the input of a destructive use case cannot have its own field `confirm`.
+
+MCP annotations: `readOnlyHint` always; for a use case that writes, `destructiveHint` (from `destructive`) and `idempotentHint` (from `idempotent: true`: calling it twice with the same input does nothing more).
+
+## Output schema
+
+The `result` class gives the output schema, with the same engine as the input: types, `?T`, enums, `DateTimeInterface` (`date-time`), nested DTOs and lists (`#[Field(items: ...)]`), descriptions. `#[Secret]` properties are not in it (they never leave); `secrets_file` is, when there are secrets. Every property is required: an output always carries all of them. `#[Field(format: ...)]` adds the JSON Schema `format`, in the output and in the input:
+
+```php
+final readonly class BarUnpublished
+{
+    public function __construct(
+        public string $slug,
+        #[Field(format: Format::URI)] public string $url,     // a link a UI can open
+        public DateTimeImmutable $unpublishedAt,              // date-time by itself
+        #[Field(format: Format::CENTS)] public int $refund,   // money in minor units: 1250 is 12.50
+    ) {}
+}
+```
+
+`Format` has `URI`, `EMAIL`, `DATE`, `DATE_TIME` and `CENTS`. Over MCP the schema is the tool's `outputSchema`, and a successful call carries the result as `structuredContent` too (MCP 2025-06-18), besides the same JSON as text for older clients. A streaming use case (Observable) with a `result` class: the schema and the `structuredContent` describe the FINAL value (the last one emitted), not the progress values. A result class serialized by its own hand (`JsonSerializable`, `Stringable`) has no output schema: its properties say nothing about its shape. A list of rows is a property: `#[Field(items: Row::class)] public array $rows`.
 
 ## Returning Observables: streaming use cases
 
@@ -228,7 +305,7 @@ An MCP tool is remote code execution on your domain. The same rules apply to the
 - **Authentication is mandatory and has no open default.** `McpHttpOptions` requires an `Authenticator`. `BearerTokenAuthenticator` compares `Authorization: Bearer <token>` with `hash_equals` against every configured token (no early exit), refuses to be built with no tokens or with tokens shorter than 16 characters, and `fromEnv()` throws if the variable is missing: a misconfigured server **does not start** instead of starting open. The token is read only from the header, never from the query string (access logs).
 - Every method of every endpoint is protected: `GET`, `POST` and `DELETE` on `/mcp`, and (legacy) `GET /mcp/sse` **and** `POST /mcp/message`. Otherwise a session or client id would be a bearer credential. Session ids are 128 random bits.
 - Requests with an `Origin` header not in `allowedOrigins` get 403 (DNS rebinding; native MCP clients send none).
-- **Restrict the tools**: `McpOptions(tools: [...])` is an allowlist. A tool that is not listed is not callable: it does not exist. Use cases can also opt out with `mcp: false`. Do not expose destructive use cases to the network you do not need to.
+- **Restrict the tools**: `McpOptions(tools: [...])` is an allowlist. A tool that is not listed is not callable: it does not exist. On top of it, a use case is only an MCP tool if it says `mcp: true` (opt-in). Do not expose destructive use cases to the network you do not need to; those you do, confirm (`destructive: true`).
 - `maxClients` bounds simultaneous Streamable HTTP sessions or legacy SSE connections (503 beyond). Idle sessions expire after an hour.
 - Put TLS in front (reverse proxy / Cloudflare): the bearer token travels in a header. Behind a proxy set `publicBaseUrl` so the announced endpoint is right.
 - stdio has no authentication on purpose: it is a child process of the client that launched it.
@@ -242,11 +319,19 @@ An MCP tool is remote code execution on your domain. The same rules apply to the
 | **Streamable HTTP** | `GET POST DELETE /mcp` | Remote clients: **the current MCP spec**. One endpoint, `Mcp-Session-Id` header, answers as JSON or as an SSE stream according to `Accept`; `GET` opens a standalone server-to-client stream; `DELETE` ends the session |
 | Legacy SSE | `GET /mcp/sse` + `POST /mcp/message` | Old clients. **Off by default**: enable with `McpHttpOptions(legacySse: true)`; otherwise the routes answer 404 |
 
-Other authentication (OIDC, per-client tokens)? Implement `Authenticator` (one method).
+Other authentication (OIDC, a session cookie)? Implement `Authenticator` (one method, returns `?Principal`).
 
 ## How it works
 
-php-mcp/server processes a message synchronously; a use case is a promise or an Observable. Each incoming message runs in its own fiber (`react/async`): the dispatcher `await()`s the promise, the fiber suspends, the loop keeps serving everyone else. `UseCaseDispatcher` replaces php-mcp's dispatcher so that `tools/list` and `tools/call` come from the use case catalog (same validation as the console). It uses php-mcp's public constructors marked `@internal`, hence the `^3.3` pin.
+php-mcp/server processes a message synchronously; a use case is a promise or an Observable. Each incoming message runs in its own fiber (`react/async`): the dispatcher `await()`s the promise, the fiber suspends, the loop keeps serving everyone else. `UseCaseDispatcher` replaces php-mcp's dispatcher so that `tools/list` and `tools/call` come from the use case catalog (same validation as the console). It uses php-mcp's public constructors marked `@internal`, and subclasses php-mcp/schema's `Tool` and `CallToolResult` to add `outputSchema` and `structuredContent`, which they do not model yet: hence the `~3.3.0` and `~1.0.2` pins (patch releases only). `UpstreamCanaryTest` goes red the day upstream models them, and says which subclass to delete.
+
+## Upgrading from 0.1
+
+0.2 breaks compatibility in three places:
+
+1. **`mcp` is `false` by default** (it was `true`). Add `mcp: true` to every use case that must stay an MCP tool; a forgotten one disappears from `tools/list` (fail closed). `http` was and is `false`.
+2. **`Authenticator::authenticate()` returns `?Principal`** (it returned `bool`). `BearerTokenAuthenticator` keeps its constructor; your own authenticators return a `Principal` instead of `true` and `null` instead of `false`. `Guard::check()` is now `Guard::authenticate()`, which returns the refusal or the Principal.
+3. `SseTransport::registerClient()` takes the Principal; `__invoke` may take a second argument (`Invocation`), and a use case with no input may take only that.
 
 ## Development
 

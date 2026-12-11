@@ -6,7 +6,10 @@ namespace Cohete\Mcp\Http;
 
 use Cohete\HttpServer\HttpRequestHandler;
 use Cohete\Mcp\Catalog;
+use Cohete\Mcp\Channel;
 use Cohete\Mcp\Definition;
+use Cohete\Mcp\Invocation;
+use Cohete\Mcp\Principal;
 use Cohete\Mcp\Runner\Execution;
 use Cohete\Mcp\Runner\Outcome;
 use Cohete\Mcp\Runner\UseCaseRunner;
@@ -37,9 +40,9 @@ final class UseCaseEndpoint implements HttpRequestHandler
 
     public function __invoke(ServerRequestInterface $request, ?array $routeParams): ResponseInterface|PromiseInterface
     {
-        $refusal = Guard::check($request, $this->options);
-        if ($refusal !== null) {
-            return $refusal;
+        $principal = Guard::authenticate($request, $this->options);
+        if (!$principal instanceof Principal) {
+            return $principal;
         }
         $def = $this->catalog->get($routeParams['name'] ?? '');
         if ($def === null || !$def->http) {
@@ -51,7 +54,7 @@ final class UseCaseEndpoint implements HttpRequestHandler
             return Guard::json(400, 'The body must be a JSON object');
         }
 
-        return $this->execute($def, $input, str_contains(strtolower($request->getHeaderLine('Accept')), 'text/event-stream'));
+        return $this->execute($def, $input, str_contains(strtolower($request->getHeaderLine('Accept')), 'text/event-stream'), Invocation::of(Channel::Http, $principal));
     }
 
     /**
@@ -64,7 +67,7 @@ final class UseCaseEndpoint implements HttpRequestHandler
      * @param array<mixed> $input
      * @return PromiseInterface<ResponseInterface>
      */
-    private function execute(Definition $def, array $input, bool $sse): PromiseInterface
+    private function execute(Definition $def, array $input, bool $sse, Invocation $invocation): PromiseInterface
     {
         /** @var Deferred<ResponseInterface> $response */
         $response = new Deferred();
@@ -88,7 +91,7 @@ final class UseCaseEndpoint implements HttpRequestHandler
             $stream->write($frame('item', $data));
         };
 
-        $execution = $this->runner->start($def, $input, null, $onItem);
+        $execution = $this->runner->start($def, $input, null, $onItem, $invocation);
         $execution->outcome->then(
             function (Outcome $o) use (&$stream, $response, $sse, $frame): void {
                 if ($stream === null) {
