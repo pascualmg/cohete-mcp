@@ -246,3 +246,41 @@ final class IssueTicket
         return resolve(new Ticket($in->id, "https://example.test/t/{$in->id}", new \DateTimeImmutable('2026-12-11T10:00:00+00:00'), 1250, null, Level::High, [new Address('Main St 1')]));
     }
 }
+
+/** Only principals with the role `auditor` see it or run it, in every channel. */
+#[UseCase(name: 'ops:report', description: 'Report for auditors', readOnly: true, roles: ['auditor'], group: 'Ops', mcp: true, http: true)]
+final class OpsReport
+{
+    public function __construct(private readonly Calls $calls)
+    {
+    }
+
+    public function __invoke(): PromiseInterface
+    {
+        $this->calls->count++;
+
+        return resolve(['report' => 'ok']);
+    }
+}
+
+/** Takes a secret and sensitive data: the audit hook gets its input without them. */
+#[UseCase(name: 'account:sign-in', description: 'Signs in', mcp: true, http: true)]
+final class SignIn
+{
+    public function __invoke(SignInInput $in): PromiseInterface
+    {
+        return $in->name === 'ghost'
+            ? reject(new NotFound("No account for {$in->name}"))
+            : resolve(['signed_in' => $in->name]);
+    }
+}
+
+/** Over HTTP with a result class: the catalog carries its output schema. */
+#[UseCase(name: 'ticket:show', description: 'Shows a ticket', result: Ticket::class, readOnly: true, group: 'Tickets', http: true)]
+final class ShowTicket
+{
+    public function __invoke(IdInput $in): PromiseInterface
+    {
+        return resolve(new Ticket($in->id, "https://example.test/t/{$in->id}", new \DateTimeImmutable('2026-12-11T10:00:00+00:00'), 1250, null, Level::High, []));
+    }
+}

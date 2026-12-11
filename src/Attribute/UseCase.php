@@ -24,13 +24,20 @@ use Attribute;
  * - confirm: the input field whose value has to be typed again to confirm (`confirm: 'slug'`). Only with `destructive`.
  * - idempotent: calling it twice with the same input does nothing more (MCP `idempotentHint`).
  * - group: the section a UI (a dashboard) shows it under. Plain text.
+ * - roles: who may see it and run it. Empty (the default): anyone the channel lets in. Otherwise the caller's
+ *   Principal must have AT LEAST ONE of these roles, in EVERY channel (the runner checks it): without one it does not
+ *   appear in the catalog, in `tools/list`, and running it answers as if it did not exist. A null principal (the
+ *   console or stdio when the app says nobody) has no roles: give the console a Principal with roles to run them.
  * - console / mcp / http: which adapters may expose it. Exposing to the network is OPT-IN: `mcp` and `http`
  *   are off unless written here.
  */
 #[Attribute(Attribute::TARGET_CLASS)]
 final readonly class UseCase
 {
-    /** @param class-string|null $result */
+    /**
+     * @param class-string|null $result
+     * @param list<string> $roles
+     */
     public function __construct(
         public string $name,
         public string $description = '',
@@ -43,6 +50,7 @@ final readonly class UseCase
         public ?string $confirm = null,
         public bool $idempotent = false,
         public ?string $group = null,
+        public array $roles = [],
     ) {
     }
 }

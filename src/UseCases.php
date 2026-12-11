@@ -13,7 +13,6 @@ use Cohete\Mcp\Transport\StreamableHttpTransport;
 use Cohete\Mcp\Runner\SecretsDestination;
 use Cohete\Mcp\Runner\UseCaseRunner;
 use Psr\Container\ContainerInterface;
-use Cohete\Mcp\Principal;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -35,6 +34,7 @@ final class UseCases
      * @param (\Closure(\Throwable): ?\Cohete\Mcp\Error\UseCaseError)|null $errorMapper translates the app's own
      *        exceptions (EntradaNoValida, NoEncontrado...) into ValidationFailed, NotFound, Conflict, RuleViolated.
      *        Return null for "not mine": it becomes an InternalError (generic message, logged).
+     * @param OnInvoke|null $onInvoke told how every invocation ended, in every channel (sanitized input): an audit line
      */
     public function __construct(
         private readonly ContainerInterface $container,
@@ -43,9 +43,10 @@ final class UseCases
         ?SecretsDestination $secrets = null,
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly McpOptions $mcp = new McpOptions(),
+        ?OnInvoke $onInvoke = null,
     ) {
         $this->catalog = new Catalog($handlers);
-        $this->runner = new UseCaseRunner($container, $errorMapper, $secrets, $logger);
+        $this->runner = new UseCaseRunner($container, $errorMapper, $secrets, $logger, $onInvoke);
     }
 
     public function catalog(): Catalog
@@ -60,10 +61,12 @@ final class UseCases
 
     /**
      * @param (\Closure(): void)|null $onFinish close pools and connections here, so the process can exit
-     * @param Principal|null $principal who runs the command, as the app resolves it (e.g. its own global option,
-     *        removed from `$argv` before `run()`). null = nobody identified.
+     * @param Principal|\Closure|null $principal who runs the command, as the app resolves it (e.g. its own global option,
+     *        removed from `$argv` before `run()`). null = nobody identified. A Closure returning a Principal, null or a
+     *        PROMISE of one is resolved by `run()` inside its own `Loop::run()`: give a Closure when finding out takes
+     *        I/O, never `await` it before `run()` (see ConsoleApplication).
      */
-    public function console(string $program = 'bin/console', ?\Closure $onFinish = null, ?Principal $principal = null): ConsoleApplication
+    public function console(string $program = 'bin/console', ?\Closure $onFinish = null, Principal|\Closure|null $principal = null): ConsoleApplication
     {
         return new ConsoleApplication($this->catalog, $this->runner, $program, onFinish: $onFinish, principal: $principal);
     }

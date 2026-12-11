@@ -11,7 +11,8 @@ use React\Promise\PromiseInterface;
 /**
  * A DESTRUCTIVE use case: it only runs if the caller types the slug again (`--confirm demo`, `"confirm": "demo"`), in
  * every channel; the runner checks it. It asks for the Invocation to say WHO did it, and its result class gives the
- * output schema (a `uri` and a `date-time`), published as the MCP `outputSchema`.
+ * output schema (a `uri` and a `date-time`), published as the MCP `outputSchema`. Only principals with the role
+ * `platform` see it (`GET /commands`, `tools/list`) or run it.
  */
 #[UseCase(
     name: 'bar:unpublish',
@@ -21,6 +22,7 @@ use React\Promise\PromiseInterface;
     confirm: 'slug',
     idempotent: true,
     group: 'Bars',
+    roles: ['platform'],
     mcp: true,
     http: true,
 )]

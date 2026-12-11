@@ -32,7 +32,8 @@ use function React\Async\await;
 /**
  * Serves `tools/list` and `tools/call` from the use case Catalog instead of php-mcp's registry.
  *
- * - Only the allowed use cases are listed AND callable: a tool that is not listed does not exist.
+ * - Only the allowed use cases are listed AND callable: a tool that is not listed does not exist. Allowed means
+ *   `mcp: true`, in the allowlist, and (`roles`) for the principal of the session: `tools/list` is per session.
  * - The arguments are validated by the same InputSpec as the console, so a validation error comes back
  *   as a tool result with `fields`, which a model can read and correct, not as an opaque JSON-RPC error.
  * - Every failure is a UseCaseError rendered the same way: `isError: true` and `{"error": {...}}`.
@@ -80,10 +81,19 @@ final class UseCaseDispatcher extends Dispatcher
         return array_keys($this->tools);
     }
 
+    /** The tools for the principal of no session: stdio, or a direct call. */
     public function handleToolList(ListToolsRequest $request): ListToolsResult
+    {
+        return $this->toolsFor(($this->principals)(null));
+    }
+
+    private function toolsFor(?Principal $principal): ListToolsResult
     {
         $tools = [];
         foreach ($this->tools as $name => $def) {
+            if (!$def->allows($principal)) {
+                continue;
+            }
             $tools[] = new UseCaseTool(
                 $name,
                 $def->inputSchema(),
@@ -103,6 +113,9 @@ final class UseCaseDispatcher extends Dispatcher
     {
         if ($request->method === 'tools/call') {
             return $this->callTool(CallToolRequest::fromRequest($request), $session->getId(), $request->id);
+        }
+        if ($request->method === 'tools/list') {
+            return $this->toolsFor(($this->principals)($session->getId()));
         }
 
         return parent::handleRequest($request, $session);
@@ -158,6 +171,12 @@ final class UseCaseDispatcher extends Dispatcher
         if ($def === null) {
             throw McpServerException::invalidParams("Unknown tool '{$request->name}'");
         }
+        $invocation = Invocation::of(Channel::Mcp, ($this->principals)($sessionId));
+        if (!$def->allows($invocation->principal)) {
+            // The runner refuses it too, and so the OnInvoke hook sees the attempt; the client sees an unknown tool.
+            $this->runner->start($def, $request->arguments, null, null, $invocation)->outcome->then(null, static fn () => null);
+            throw McpServerException::invalidParams("Unknown tool '{$request->name}'");
+        }
 
         // A streaming use case reports every value it emits as `notifications/progress`, if the client asked
         // for progress (`_meta.progressToken`). Without a token the values are not sent: only the final result.
@@ -176,7 +195,6 @@ final class UseCaseDispatcher extends Dispatcher
             };
         }
 
-        $invocation = Invocation::of(Channel::Mcp, ($this->principals)($sessionId));
         $execution = $this->runner->start($def, $request->arguments, null, $onItem, $invocation);
         if ($sessionId !== null && $requestId !== null) {
             $this->inflight[$sessionId][(string) $requestId] = $execution;

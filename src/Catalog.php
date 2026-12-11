@@ -36,6 +36,16 @@ final class Catalog
         return array_values($this->byName);
     }
 
+    /**
+     * What `GET /commands` lists for this principal: `http: true` and allowed by its `roles`.
+     *
+     * @return list<Definition>
+     */
+    public function exposedOverHttp(?Principal $principal): array
+    {
+        return array_values(array_filter($this->byName, static fn (Definition $d): bool => $d->http && $d->allows($principal)));
+    }
+
     /** Finds by MCP name (`bar_register`). */
     public function getByMcpName(string $mcpName): ?Definition
     {

@@ -32,10 +32,13 @@ final class McpSseHandler implements HttpRequestHandler
         if (!$this->options->legacySse) {
             return Guard::json(404, 'Legacy SSE transport is disabled (McpHttpOptions::legacySse)');
         }
-        $principal = Guard::authenticate($request, $this->options);
-        if (!$principal instanceof Principal) {
-            return $principal;
-        }
+
+        return Guard::withPrincipal($request, $this->options, fn (Principal $principal): ResponseInterface|PromiseInterface => $this->serve($request, $principal));
+    }
+
+    /** @return ResponseInterface|PromiseInterface<ResponseInterface> */
+    private function serve(ServerRequestInterface $request, Principal $principal): ResponseInterface|PromiseInterface
+    {
         if ($this->transport->clientCount() >= $this->options->maxClients) {
             return Guard::json(503, 'Too many MCP clients connected');
         }

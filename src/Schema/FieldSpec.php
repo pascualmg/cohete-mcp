@@ -19,6 +19,7 @@ final readonly class FieldSpec
      * @param class-string|null $dateClass property typed as DateTimeInterface
      * @param string|null $format JSON Schema `format` (`#[Field(format: ...)]`); `date-time` is implied by $dateClass
      * @param bool $output a property of a RESULT class: nested DTOs are read as results too, no default is published
+     * @param bool $sensitive `#[Field(sensitive: true)]`: never echoed in errors, never given to the OnInvoke hook
      */
     public function __construct(
         public string $name,
@@ -42,7 +43,14 @@ final readonly class FieldSpec
         public mixed $example = null,
         public ?string $format = null,
         public bool $output = false,
+        public bool $sensitive = false,
     ) {
+    }
+
+    /** Its value must not be repeated anywhere: `#[Secret]` or `#[Field(sensitive: true)]`. */
+    public function hidden(): bool
+    {
+        return $this->secret || $this->sensitive;
     }
 
     /** `bar_slug` and `barSlug` both give `--bar-slug`. */

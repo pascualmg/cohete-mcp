@@ -22,6 +22,7 @@ final readonly class Definition
      * @param array<string, mixed>|null $outputSchema JSON Schema of the result, from the `result` class
      * @param bool $takesInput `__invoke` takes the input DTO (first argument)
      * @param bool $takesInvocation `__invoke` takes the Invocation (last argument)
+     * @param list<string> $roles who may see and run it: any of these roles; empty = anyone the channel lets in
      */
     public function __construct(
         public string $name,
@@ -40,6 +41,7 @@ final readonly class Definition
         public ?array $outputSchema = null,
         public bool $takesInput = false,
         public bool $takesInvocation = false,
+        public array $roles = [],
     ) {
     }
 
@@ -76,11 +78,66 @@ final readonly class Definition
         }
 
         self::checkConfirmation($handler, $attr, $input);
+        foreach ($attr->roles as $role) {
+            if (trim($role) === '') {
+                throw new InvalidArgumentException("$handler: `roles` must be a list of non-empty strings");
+            }
+        }
 
         return new self(
             $attr->name, $attr->description, $handler, $input, $attr->result, $attr->readOnly, $attr->console, $attr->mcp, $attr->http,
             $attr->destructive, $attr->confirm, $attr->idempotent, $attr->group, self::outputSchemaOf($attr->result), $takesInput, $takesInvocation,
+            $attr->roles,
         );
+    }
+
+    /**
+     * May this principal see and run it? Without `roles`, anyone the channel let in. With them, a principal with at
+     * least one; a null principal has none.
+     */
+    public function allows(?Principal $principal): bool
+    {
+        if ($this->roles === []) {
+            return true;
+        }
+        foreach ($this->roles as $role) {
+            if ($principal?->hasRole($role)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * What a UI needs to show it and build its form: the entry of `GET /commands`.
+     *
+     * - confirm: null if it is not destructive. Otherwise `field` (the input field whose value is typed again) or,
+     *   without one, `value` (the use case name), and `hint` for humans.
+     * - input / output: JSON Schemas. `output` is null without a describable `result` class.
+     *
+     * @return array{name: string, description: string, group: ?string, readOnly: bool, destructive: bool, idempotent: bool, confirm: ?array{field: ?string, value?: string, hint: string}, input: array<string, mixed>, output: ?array<string, mixed>}
+     */
+    public function describe(): array
+    {
+        $confirm = null;
+        if ($this->destructive) {
+            $confirm = $this->confirm !== null
+                ? ['field' => $this->confirm, 'hint' => $this->confirmationHint()]
+                : ['field' => null, 'value' => $this->name, 'hint' => $this->confirmationHint()];
+        }
+
+        return [
+            'name' => $this->name,
+            'description' => $this->description,
+            'group' => $this->group,
+            'readOnly' => $this->readOnly,
+            'destructive' => $this->destructive,
+            'idempotent' => $this->idempotent,
+            'confirm' => $confirm,
+            'input' => $this->inputSchema(),
+            'output' => $this->outputSchema,
+        ];
     }
 
     /** MCP tool names allow [a-zA-Z0-9_-]. */

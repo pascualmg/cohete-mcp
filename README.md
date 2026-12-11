@@ -1,6 +1,6 @@
 # cohete/mcp
 
-Declare a DDD use case **once**; get a **console command**, an **MCP tool** (stdio and Streamable HTTP, inside Cohete's own HTTP server) and, optionally, an **HTTP endpoint**. Async on ReactPHP, no code generation, no build. A use case can return a **promise** or an **RxPHP Observable**, and then every adapter streams what it emits.
+Declare a DDD use case **once**; get a **console command**, an **MCP tool** (stdio and Streamable HTTP, inside Cohete's own HTTP server) and, optionally, an **HTTP command** with a **catalog** a dashboard builds itself from (`GET /commands`, filtered by who asks). Async on ReactPHP, no code generation, no build. A use case can return a **promise** or an **RxPHP Observable**, and then every adapter streams what it emits.
 
 ```php
 #[UseCase(name: 'bar:register', description: 'Registers a bar', result: BarRegistered::class, mcp: true)]
@@ -31,6 +31,8 @@ Every app ends up with a hand-written `bin/console` (option parsing, `--json`, e
 | the `Authenticator` (or the app, for the console and stdio) | a `Principal`, which the handler receives in an `Invocation` with the channel and a request id |
 | `#[Secret]` on a result property | the value never reaches stdout, the MCP response, the HTTP response or the logs: it goes to a 0600 file |
 | `UseCaseError` (`ValidationFailed`, `NotFound`, `Conflict`, `RuleViolated`) | the same error in every channel: exit code, MCP `isError` result, HTTP status |
+| `roles: [...]` | who may see it and run it, in every channel: the catalog, `tools/list` and the runner |
+| an `OnInvoke` hook | one call per invocation (ok, rejected, failed, cancelled) with the input sanitized: an audit line |
 
 ## Installation (5 minutes)
 
@@ -87,7 +89,8 @@ $container->get(UseCases::class)->serveStdio();
 {"method": "GET POST DELETE", "path": "/mcp", "handler": "Cohete\\Mcp\\Http\\McpStreamableHttpHandler"},   // Streamable HTTP: the current MCP transport
 {"method": "GET",  "path": "/mcp/sse",         "handler": "Cohete\\Mcp\\Http\\McpSseHandler"},         // legacy SSE: only with McpHttpOptions(legacySse: true)
 {"method": "POST", "path": "/mcp/message",     "handler": "Cohete\\Mcp\\Http\\McpMessageHandler"},
-{"method": "POST", "path": "/usecases/{name}", "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"}   // optional: only `http: true` use cases
+{"method": "GET",  "path": "/commands",        "handler": "Cohete\\Mcp\\Http\\CatalogEndpoint"},  // optional: what THIS principal may run over HTTP
+{"method": "POST", "path": "/commands/{name}", "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"}   // optional: runs one (`http: true`, allowed by its roles)
 ```
 
 A complete, runnable app is in [`examples/`](examples): `php examples/bin/console --help`, `php examples/bin/mcp-stdio`, `EXAMPLE_MCP_TOKEN=$(openssl rand -hex 32) php examples/serve.php`.
@@ -113,7 +116,7 @@ A use case is a console command and nothing else unless its attribute says other
 
 ```php
 #[UseCase(name: 'bar:find', readOnly: true, mcp: true)]               // console + MCP tool
-#[UseCase(name: 'bar:import', mcp: true, http: true)]                 // console + MCP + POST /usecases/bar:import
+#[UseCase(name: 'bar:import', mcp: true, http: true)]                 // console + MCP + GET /commands + POST /commands/bar:import
 #[UseCase(name: 'data:forget', destructive: true)]                    // console only (over SSH)
 ```
 
@@ -142,10 +145,103 @@ final class UnpublishBar
 |---------|--------------------------------|
 | HTTP endpoint | the `Authenticator` of `McpHttpOptions`, on every request |
 | MCP Streamable HTTP / legacy SSE | the `Authenticator`, when the session is opened. **The session belongs to that principal**: another principal's requests with its `Mcp-Session-Id` get 404. Principals are compared by id and name, so two tokens without a Principal (both "bearer", no id) count as the SAME one and can use each other's sessions: to really bind a session, give each token a Principal with its own id |
-| Console | the app: `$useCases->console(principal: $operator)`. The library does not parse identities from the command line: the app reads its own global option (and removes it from `$argv`) or the system user. `null` = nobody identified |
+| Console | the app: `$useCases->console(principal: $operator)`. The library does not parse identities from the command line: the app reads its own global option (and removes it from `$argv`) or the system user. `null` = nobody identified. When finding out takes I/O, pass a **Closure** (see below) |
 | MCP stdio | the app: `$useCases->serveStdio($principal)`. stdio has no authentication (it is a child process of its client) |
 
-`BearerTokenAuthenticator` maps each token to a Principal: `new BearerTokenAuthenticator([$adaToken => new Principal('op-1', 'Ada', ['platform'])])`. A token given without one (a string, a list, `fromEnv()`) is a principal without id named `bearer`: allowed, not identified. The same token twice refuses to build (`Duplicate bearer token`): one token, one principal. Any other scheme (a session cookie, OIDC) is a class with one method, `authenticate(ServerRequestInterface): ?Principal`.
+**A principal that needs a query.** If knowing who runs the console means asking the database (an operator by email), give a Closure that returns the Principal or a **promise** of it. `run()` calls it only when a command really runs (`--help` does not), **inside its own `Loop::run()`** and in a fiber (it may `await`). If it throws or rejects, nothing runs (a `UseCaseError` keeps its exit code). Ctrl-C while it resolves exits 130 and nothing runs.
+
+```php
+$email = $app->takeGlobalOption($argv, '--operator');                    // the app's own option, removed from $argv
+$useCases->console(principal: fn () => $operators->byEmail($email)       // PromiseInterface<?Principal>
+    ->then(fn (?Operator $o) => $o === null ? null : new Principal($o->id, $o->name, ['platform'])))->run($argv);
+```
+
+Do **not** `await` it yourself before `run()`: that runs the loop once to wait and the library runs it again, and connection pools that live across both runs (react/mysql's) break ("malformed packet").
+
+`BearerTokenAuthenticator` maps each token to a Principal: `new BearerTokenAuthenticator([$adaToken => new Principal('op-1', 'Ada', ['platform'])])`. A token given without one (a string, a list, `fromEnv()`) is a principal without id named `bearer`: allowed, not identified. The same token twice refuses to build (`Duplicate bearer token`): one token, one principal. Any other scheme (a session cookie, OIDC) is a class with one method, `authenticate(ServerRequestInterface)`, that returns a `?Principal` **or a promise of one** (a session looked up in a database). See "Session cookie" below.
+
+## Who may see it: roles
+
+`roles: ['platform']` on `#[UseCase]` limits a use case to principals with **at least one** of those roles. Without `roles`, anyone the channel lets in. It applies in **every** channel, and the **runner** checks it, so no adapter can skip it:
+
+| Where | A principal without the role |
+|-------|------------------------------|
+| `GET /commands` | does not see it |
+| MCP `tools/list` | does not see it (the list is per session: per principal) |
+| `POST /commands/{name}` | 404 `unknown_use_case`, byte for byte the answer for a name that does not exist |
+| MCP `tools/call` | `Unknown tool`, the same JSON-RPC error as a tool that does not exist |
+| Console | `Error (not_found): Unknown use case` (exit 3) |
+
+The check comes before reading the input: an invalid input does not reveal that the use case exists. A `null` principal has no roles, so the console (or stdio) has to be given a Principal with the roles to run such a use case: `console(principal: new Principal(null, 'platform', ['platform']))`. Fail closed.
+
+## The catalog for a UI: `GET /commands`
+
+A dashboard does not need hand-written screens: it reads what it may run and builds menus, forms and result views from it. `CatalogEndpoint` (route `GET /commands`) answers, for the principal that asks, every use case that is `http: true` **and** allowed by its `roles`:
+
+```jsonc
+{"commands": [
+  {"name": "bar:unpublish", "description": "Takes a bar's web offline", "group": "Bars",
+   "readOnly": false, "destructive": true, "idempotent": true,
+   "confirm": {"field": "slug", "hint": "Destructive: type the value of `slug` again to confirm"},  // null if not destructive;
+                                                                                                    // {"field": null, "value": "<name>", ...} to type the name
+   "input":  {"type": "object", "properties": {...}, "required": ["slug", "confirm"]},             // what POST /commands/{name} takes
+   "output": {"type": "object", "properties": {"url": {"type": "string", "format": "uri"}, ...}}}  // null without a result class
+]}
+```
+
+- Not listed means not runnable: `POST /commands/{name}` (`UseCaseEndpoint`, the same as before) refuses what the catalog does not show, with the same 404 as a name that does not exist.
+- A use case that is not `http: true` (console only, or MCP only) is never in it.
+- Sorted by name. `Cache-Control: no-store` and `Vary: Authorization, Cookie`: it depends on who asks.
+- Running one is `POST /commands/{name}` with the input as a JSON object; a streaming use case answers NDJSON (or SSE with `Accept: text/event-stream`), as described under streaming.
+
+The paths are yours: the handlers read only the `{name}` route parameter. Mount them where your app wants (`/comandos`, `/admin/commands`...).
+
+## Audit: the `OnInvoke` hook
+
+```php
+final class AuditLine implements OnInvoke
+{
+    public function __invoke(Definition $definition, ?Principal $principal, Channel $channel, InvocationResult $result): void
+    {
+        $this->log->info('command', ['name' => $definition->name, 'who' => $principal?->id, 'channel' => $channel->value,
+            'status' => $result->status->value, 'error' => $result->error['code'] ?? null, 'input' => $result->input]);
+    }
+}
+
+UseCaseModule::definitions(handlers: [...], onInvoke: AuditLine::class /* from the container, or an instance */);
+```
+
+- It is called **once per invocation, in every channel**, when it ends: `ok`; `rejected` (before the handler ran: invalid input, missing confirmation, a principal without the role, no secrets destination); `failed` (the handler ran and failed); `cancelled` (a streaming client gave up).
+- `$result->input` is **sanitized**: only the declared fields that are neither `#[Secret]` nor `#[Field(sensitive: true)]`, nested DTOs filtered the same way; unknown keys are dropped (a mistyped `pasword` would carry the password all the same); never the `confirm`.
+- `$result->error` is the error as the client saw it (`kind`, `message`, `code`, `fields`, `data`), not the exception: a trace can carry the raw input.
+- It does not get the result data, and it is **not a source of truth**: it runs after the fact, outside the use case's transaction. What a use case decided belongs in its own events.
+- Keep it quick (it runs on the loop). If it throws, the call is not affected; the failure is logged.
+- Not audited: a name that does not exist, or a use case that is not exposed on that channel at all (not `http`, not `mcp`, not in the MCP allowlist).
+
+`#[Field(sensitive: true)]` marks personal data (an email, a phone): the console still takes it inline (unlike `#[Secret]`), but validation errors do not echo it (not even its type) and the hook never sees it.
+
+## Session cookie, and several authenticators
+
+The library does not know your cookie, your sessions or your login: an `Authenticator` gets the request and returns a `Principal`, `null`, or a **promise** of one. [`examples/src/SessionCookieAuthenticator.php`](examples/src/SessionCookieAuthenticator.php) is a complete example to copy. Whatever you write, because a browser sends the cookie on its own:
+
+- read only your cookie (`__Host-` prefix in production);
+- for anything that writes (`POST`), demand the **exact `Origin`** of your dashboard **and** a CSRF token tied to the session in a header (`X-CSRF-Token`);
+- set `McpHttpOptions(allowedOrigins: ['https://your-panel'])`: any other `Origin` gets 403 before your authenticator runs;
+- return `null` for what is not yours: never throw (a rejected promise is a 401 too).
+
+`FirstOfAuthenticator` combines several: the first that recognizes the request wins. A Bearer per operator for MCP clients and the operator's session for the dashboard, both giving the same Principal:
+
+```php
+new McpHttpOptions(
+    authenticator: new FirstOfAuthenticator(
+        new BearerTokenAuthenticator([$adaToken => $ada, $graceToken => $grace]),   // MCP
+        new MySessionCookieAuthenticator($sessions, 'https://panel.example'),        // dashboard
+    ),
+    allowedOrigins: ['https://panel.example'],
+);
+```
+
+Synchronous authenticators stay synchronous; the first that answers with a promise makes the answer a promise. Every endpoint of the library (`/mcp`, `/commands`, `/commands/{name}`, the legacy SSE ones) accepts either.
 
 ## Destructive use cases: confirm
 
@@ -235,7 +331,7 @@ The rule is the same everywhere: **every emitted value is delivered as it is emi
 | **Console** | one line (compact JSON for arrays; with `--json`, one JSON per line: **NDJSON**) | the last line. It is not printed twice |
 | **MCP** (stdio, Streamable HTTP, legacy SSE) | a `notifications/progress` with the client's `progressToken`. The value goes as JSON in `message`; if it looks like `{"progress": 40, "total": 100, "message": "..."}` those numbers are used as they are, otherwise `progress` counts 1, 2, 3... | the final `tools/call` result: the last value as JSON text. So the last value is seen twice, as the last progress and as the result |
 | **Streamable HTTP** | an SSE event in the **response of that same POST**, then the final response and the end of the stream. A call that sends a `progressToken` gets SSE as soon as the client accepts `text/event-stream` | the final JSON-RPC response, last event of the stream |
-| **HTTP endpoint** (`POST /usecases/{name}`) | NDJSON line (`application/x-ndjson`), or SSE `event: item` if the client sends `Accept: text/event-stream` | the last item; SSE closes with `event: done` |
+| **HTTP endpoint** (`POST /commands/{name}`) | NDJSON line (`application/x-ndjson`), or SSE `event: item` if the client sends `Accept: text/event-stream` | the last item; SSE closes with `event: done` |
 
 Details worth knowing:
 
@@ -319,11 +415,23 @@ An MCP tool is remote code execution on your domain. The same rules apply to the
 | **Streamable HTTP** | `GET POST DELETE /mcp` | Remote clients: **the current MCP spec**. One endpoint, `Mcp-Session-Id` header, answers as JSON or as an SSE stream according to `Accept`; `GET` opens a standalone server-to-client stream; `DELETE` ends the session |
 | Legacy SSE | `GET /mcp/sse` + `POST /mcp/message` | Old clients. **Off by default**: enable with `McpHttpOptions(legacySse: true)`; otherwise the routes answer 404 |
 
-Other authentication (OIDC, a session cookie)? Implement `Authenticator` (one method, returns `?Principal`).
+Other authentication (OIDC, a session cookie)? Implement `Authenticator` (one method, returns `?Principal` or a promise of it), and combine several with `FirstOfAuthenticator`.
 
 ## How it works
 
 php-mcp/server processes a message synchronously; a use case is a promise or an Observable. Each incoming message runs in its own fiber (`react/async`): the dispatcher `await()`s the promise, the fiber suspends, the loop keeps serving everyone else. `UseCaseDispatcher` replaces php-mcp's dispatcher so that `tools/list` and `tools/call` come from the use case catalog (same validation as the console). It uses php-mcp's public constructors marked `@internal`, and subclasses php-mcp/schema's `Tool` and `CallToolResult` to add `outputSchema` and `structuredContent`, which they do not model yet: hence the `~3.3.0` and `~1.0.2` pins (patch releases only). `UpstreamCanaryTest` goes red the day upstream models them, and says which subclass to delete.
+
+## Upgrading from 0.2
+
+0.3 adds the dashboard side (`GET /commands`, roles, the `OnInvoke` hook, async and cookie authentication, a Closure principal for the console). For an app that uses none of it, **one** thing changes:
+
+1. **The 404 of `POST /commands/{name}` (`UseCaseEndpoint`) for an unknown use case** is now the uniform error `{"error": {"kind": "not_found", "message": "Unknown use case 'x'", "code": "unknown_use_case"}}`; it was `{"error": "Unknown use case"}`. Same status. Only a client that parsed that body is affected.
+
+Source compatible, but worth knowing:
+
+- `Authenticator::authenticate()` is declared `Principal|PromiseInterface|null`. Your implementations returning `?Principal` keep working as they are. Code that calls an Authenticator itself must now expect a promise from an asynchronous one. `Guard::authenticate()` throws for those; the library's handlers use the new `Guard::withPrincipal()`.
+- The example mounts `/commands` and `/commands/{name}`; `/usecases/{name}` still works there (the path was always the app's).
+- `UseCaseRunner` and `UseCases` take an optional `onInvoke`; `console(principal:)` also accepts a Closure.
 
 ## Upgrading from 0.1
 

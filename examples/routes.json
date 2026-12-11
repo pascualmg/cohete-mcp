@@ -2,5 +2,7 @@
   {"method": "GET POST DELETE", "path": "/mcp", "handler": "Cohete\\Mcp\\Http\\McpStreamableHttpHandler"},
   {"method": "GET",  "path": "/mcp/sse",           "handler": "Cohete\\Mcp\\Http\\McpSseHandler"},
   {"method": "POST", "path": "/mcp/message",       "handler": "Cohete\\Mcp\\Http\\McpMessageHandler"},
+  {"method": "GET",  "path": "/commands",          "handler": "Cohete\\Mcp\\Http\\CatalogEndpoint"},
+  {"method": "POST", "path": "/commands/{name}",   "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"},
   {"method": "POST", "path": "/usecases/{name}",   "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"}
 ]

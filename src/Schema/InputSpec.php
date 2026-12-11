@@ -179,6 +179,7 @@ final class InputSpec
             example: $field->example,
             format: $field->format,
             output: $output,
+            sensitive: $field->sensitive,
         );
     }
 
@@ -199,6 +200,34 @@ final class InputSpec
         }
 
         return $schema;
+    }
+
+    /**
+     * The raw input as it can be told to a log or an audit hook: ONLY the declared fields that are neither `#[Secret]`
+     * nor `#[Field(sensitive: true)]`, nested DTOs (and lists of them) filtered the same way. Unknown keys are dropped:
+     * a mistyped `pasword` carries the password all the same. Values are as given (the input may be invalid).
+     *
+     * @param array<mixed> $input
+     * @return array<string, mixed>
+     */
+    public function sanitize(array $input): array
+    {
+        $clean = [];
+        foreach ($this->fields as $f) {
+            if ($f->hidden() || !array_key_exists($f->name, $input)) {
+                continue;
+            }
+            $value = $input[$f->name];
+            if ($f->nestedClass !== null && is_array($value)) {
+                $nested = self::forClass($f->nestedClass);
+                $value = $f->type === 'array'
+                    ? array_map(static fn (mixed $item): mixed => is_array($item) ? $nested->sanitize($item) : null, $value)
+                    : $nested->sanitize($value);
+            }
+            $clean[$f->name] = $value;
+        }
+
+        return $clean;
     }
 
     public function isEmpty(): bool
@@ -285,7 +314,7 @@ final class InputSpec
     /** @param array<string, string> $errors */
     private function convert(FieldSpec $f, mixed $v, string $path, array &$errors): mixed
     {
-        $shown = static fn (): string => $f->secret ? '' : ' (got ' . self::describe($v) . ')';
+        $shown = static fn (): string => $f->hidden() ? '' : ' (got ' . self::describe($v) . ')';
         switch ($f->type) {
             case 'mixed':
                 return $v;
@@ -370,7 +399,7 @@ final class InputSpec
     {
         $itemSpec = new FieldSpec(
             name: $f->name, type: $f->itemsType ?? 'mixed', nullable: false, required: true, hasDefault: false, default: null,
-            description: '', secret: $f->secret, nestedClass: $f->nestedClass,
+            description: '', secret: $f->secret, nestedClass: $f->nestedClass, sensitive: $f->sensitive,
         );
 
         return $this->convert($itemSpec, $item, $path, $errors);

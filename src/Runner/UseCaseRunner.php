@@ -7,6 +7,10 @@ namespace Cohete\Mcp\Runner;
 use Cohete\Mcp\Channel;
 use Cohete\Mcp\Definition;
 use Cohete\Mcp\Invocation;
+use Cohete\Mcp\InvocationResult;
+use Cohete\Mcp\InvocationStatus;
+use Cohete\Mcp\OnInvoke;
+use Cohete\Mcp\Error\NotFound;
 use Cohete\Mcp\Error\Cancelled;
 use Cohete\Mcp\Error\InternalError;
 use Cohete\Mcp\Error\RuleViolated;
@@ -25,9 +29,10 @@ use function React\Promise\reject;
 use function React\Promise\resolve;
 
 /**
- * Runs a use case the same way for every adapter: validate the raw input (and the confirmation of a destructive
- * use case), claim the secrets destination, invoke the handler with its Invocation, take the secrets out of the
- * result, and translate any failure into a UseCaseError.
+ * Runs a use case the same way for every adapter: check that the principal may run it (`roles`), validate the raw
+ * input (and the confirmation of a destructive use case), claim the secrets destination, invoke the handler with its
+ * Invocation, take the secrets out of the result, translate any failure into a UseCaseError, and tell the OnInvoke
+ * hook how it ended (sanitized input).
  */
 final class UseCaseRunner
 {
@@ -37,7 +42,17 @@ final class UseCaseRunner
         private readonly ?\Closure $errorMapper = null,
         private readonly ?SecretsDestination $secrets = null,
         private readonly ?LoggerInterface $logger = null,
+        private readonly ?OnInvoke $onInvoke = null,
     ) {
+    }
+
+    /**
+     * What a caller gets for a use case that does not exist, or that it may not see: the same error, so that
+     * nobody learns by trying what exists for others.
+     */
+    public static function unknown(string $name): NotFound
+    {
+        return new NotFound("Unknown use case '$name'", [], 'unknown_use_case');
     }
 
     /**
@@ -62,8 +77,15 @@ final class UseCaseRunner
      */
     public function start(Definition $definition, array $input, ?string $secretsFile = null, ?\Closure $onItem = null, ?Invocation $invocation = null): Execution
     {
+        $invocation ??= Invocation::of(Channel::Console);
+        $report = $this->reporter($definition, $input, $invocation);
         $reservation = null;
+        $ran = false;
         try {
+            // First of all: what it may not see does not exist for it, whatever its input says.
+            if (!$definition->allows($invocation->principal)) {
+                throw self::unknown($definition->name);
+            }
             $confirmation = null;
             if ($definition->destructive) {
                 $confirmation = $input[Definition::CONFIRM] ?? null;
@@ -79,18 +101,21 @@ final class UseCaseRunner
             \assert(is_callable($handler));
             $args = $definition->takesInput ? [$dto] : [];
             if ($definition->takesInvocation) {
-                $args[] = $invocation ?? Invocation::of(Channel::Console);
+                $args[] = $invocation;
             }
             RxScheduler::ensureDefault(); // before the handler: `Observable::interval()` needs a scheduler when it is CREATED
+            $ran = true;
             $returned = $handler(...$args);
         } catch (Throwable $e) {
             $reservation?->discard();
+            $error = $this->toError($e);
+            $report($ran ? InvocationStatus::Failed : InvocationStatus::Rejected, $error);
 
-            return new Execution(reject($this->toError($e)), static fn () => null);
+            return new Execution(reject($error), static fn () => null);
         }
 
         if ($returned instanceof ObservableInterface) {
-            return $this->subscribe($returned, $reservation, $onItem);
+            return $this->subscribe($returned, $reservation, $onItem, $report);
         }
 
         $promise = resolve($returned)->then(
@@ -104,17 +129,66 @@ final class UseCaseRunner
                 $reservation?->discard();
                 throw $this->toError($e);
             },
-        )->then(null, fn (Throwable $e) => reject($this->toError($e)));
+        )->then(
+            static function (Outcome $outcome) use ($report): Outcome {
+                $report(InvocationStatus::Ok);
+
+                return $outcome;
+            },
+            function (Throwable $e) use ($report): never {
+                $error = $this->toError($e);
+                $report(InvocationStatus::Failed, $error);
+                throw $error;
+            },
+        );
 
         return new Execution($promise, static fn () => null);
+    }
+
+    /**
+     * Tells the OnInvoke hook how the invocation ended, ONCE. The input it gets is sanitized; a failing hook is logged
+     * and does not touch the call.
+     *
+     * @param array<mixed> $raw
+     * @return \Closure(InvocationStatus, ?UseCaseError=): void
+     */
+    private function reporter(Definition $definition, array $raw, Invocation $invocation): \Closure
+    {
+        if ($this->onInvoke === null) {
+            return static function (InvocationStatus $status, ?UseCaseError $error = null): void {
+            };
+        }
+        $started = hrtime(true);
+        $reported = false;
+
+        return function (InvocationStatus $status, ?UseCaseError $error = null) use ($definition, $raw, $invocation, $started, &$reported): void {
+            if ($reported) {
+                return;
+            }
+            $reported = true;
+            try {
+                ($this->onInvoke)($definition, $invocation->principal, $invocation->channel, new InvocationResult(
+                    $status,
+                    $definition->input->sanitize($raw),
+                    $invocation->requestId,
+                    (hrtime(true) - $started) / 1e6,
+                    $error?->toArray(),
+                ));
+            } catch (Throwable $e) {
+                $this->logger?->error('The OnInvoke hook failed: ' . $e->getMessage(), ['exception' => $e]);
+            }
+        };
     }
 
     /**
      * Streaming use case. Secrets: an intermediate value is streamed WITHOUT its `#[Secret]` properties; only
      * the final value (the last one) has them written to the secrets file.
      */
-    /** @param ObservableInterface<mixed> $observable */
-    private function subscribe(ObservableInterface $observable, ?SecretReservation $reservation, ?\Closure $onItem): Execution
+    /**
+     * @param ObservableInterface<mixed> $observable
+     * @param \Closure(InvocationStatus, ?UseCaseError=): void $report
+     */
+    private function subscribe(ObservableInterface $observable, ?SecretReservation $reservation, ?\Closure $onItem, \Closure $report): Execution
     {
         /** @var Deferred<Outcome> $deferred */
         $deferred = new Deferred();
@@ -148,37 +222,46 @@ final class UseCaseRunner
                         }
                     }
                 },
-                function (mixed $e) use ($settle, $reservation, $deferred): void {
-                    $settle(function () use ($e, $reservation, $deferred): void {
+                function (mixed $e) use ($settle, $reservation, $deferred, $report): void {
+                    $settle(function () use ($e, $reservation, $deferred, $report): void {
                         $reservation?->discard();
-                        $deferred->reject($this->toError($e instanceof Throwable ? $e : new \RuntimeException(get_debug_type($e))));
+                        $error = $this->toError($e instanceof Throwable ? $e : new \RuntimeException(get_debug_type($e)));
+                        $report(InvocationStatus::Failed, $error);
+                        $deferred->reject($error);
                     });
                 },
-                function () use ($settle, $reservation, $deferred, $state): void {
-                    $settle(function () use ($reservation, $deferred, $state): void {
+                function () use ($settle, $reservation, $deferred, $state, $report): void {
+                    $settle(function () use ($reservation, $deferred, $state, $report): void {
                         try {
                             ['data' => $data, 'secrets' => $secrets] = ResultNormalizer::split($state->has ? $state->last : null);
                             $reservation?->write($secrets);
+                            $report(InvocationStatus::Ok);
                             $deferred->resolve(new Outcome($data, $reservation?->destination(), streamed: true));
                         } catch (Throwable $e) {
                             $reservation?->discard();
-                            $deferred->reject($this->toError($e));
+                            $error = $this->toError($e);
+                            $report(InvocationStatus::Failed, $error);
+                            $deferred->reject($error);
                         }
                     });
                 },
             );
         } catch (Throwable $e) {
-            $settle(function () use ($e, $reservation, $deferred): void {
+            $settle(function () use ($e, $reservation, $deferred, $report): void {
                 $reservation?->discard();
-                $deferred->reject($this->toError($e));
+                $error = $this->toError($e);
+                $report(InvocationStatus::Failed, $error);
+                $deferred->reject($error);
             });
         }
 
-        $cancel = function () use (&$subscription, $settle, $reservation, $deferred): void {
-            $settle(function () use (&$subscription, $reservation, $deferred): void {
+        $cancel = function () use (&$subscription, $settle, $reservation, $deferred, $report): void {
+            $settle(function () use (&$subscription, $reservation, $deferred, $report): void {
                 $subscription?->dispose(); // the producer stops: nobody is looking
                 $reservation?->discard();
-                $deferred->reject(new Cancelled());
+                $error = new Cancelled();
+                $report(InvocationStatus::Cancelled, $error);
+                $deferred->reject($error);
             });
         };
 

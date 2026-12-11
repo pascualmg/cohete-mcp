@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Cohete\Container\ContainerFactory;
 use Cohete\Mcp\Error\Conflict;
 use Cohete\Mcp\Error\NotFound;
+use Cohete\Mcp\Examples\AuditLog;
 use Cohete\Mcp\Examples\BarAlreadyExists;
 use Cohete\Mcp\Examples\BarNotFound;
 use Cohete\Mcp\Examples\BarRepository;
@@ -13,10 +14,12 @@ use Cohete\Mcp\Examples\FollowLogs;
 use Cohete\Mcp\Examples\ImportBars;
 use Cohete\Mcp\Examples\TickLog;
 use Cohete\Mcp\Examples\RegisterBar;
+use Cohete\Mcp\Examples\SessionCookieAuthenticator;
 use Cohete\Mcp\Examples\UnpublishBar;
 use Cohete\Mcp\Http\McpHttpOptions;
 use Cohete\Mcp\Principal;
 use Cohete\Mcp\Transport\BearerTokenAuthenticator;
+use Cohete\Mcp\Transport\FirstOfAuthenticator;
 use Cohete\Mcp\Transport\McpOptions;
 use Cohete\Mcp\Runner\SecretsDestination;
 use Cohete\Mcp\UseCaseModule;
@@ -25,19 +28,42 @@ require __DIR__ . '/../vendor/autoload.php';
 
 /**
  * The container of the example app: the app's own definitions plus the library module.
- * The `http` options (and with them the SSE endpoints) only exist if a token is configured.
+ * The `http` options (and with them the network endpoints) only exist if a token is configured.
+ *
+ * Optional, to try the dashboard side (`GET /commands`, `POST /commands/{name}`):
+ * - EXAMPLE_READER_TOKEN: a second Bearer, for a principal WITHOUT the `platform` role (it does not see `bar:unpublish`).
+ * - EXAMPLE_OPERATOR_SESSION=<session id>:<csrf token> and EXAMPLE_PANEL_ORIGIN=https://panel.example: a live session
+ *   cookie (`op_session`) of the example operator, as an app's login would have left it.
+ * - EXAMPLE_AUDIT_FILE: where the OnInvoke hook appends one JSON line per invocation.
  */
 return static function (?string $token = null): Psr\Container\ContainerInterface {
     $token ??= getenv('EXAMPLE_MCP_TOKEN') ?: null;
+    $operator = new Principal('example-operator', 'Example operator', ['platform']);
+    $tokens = $token === null ? [] : [$token => $operator];
+    if (getenv('EXAMPLE_READER_TOKEN')) {
+        $tokens[(string) getenv('EXAMPLE_READER_TOKEN')] = new Principal('example-reader', 'Example reader', ['reader']);
+    }
+    $sessions = [];
+    if (getenv('EXAMPLE_OPERATOR_SESSION')) {
+        [$sessionId, $csrf] = explode(':', (string) getenv('EXAMPLE_OPERATOR_SESSION'), 2) + [1 => ''];
+        $sessions[$sessionId] = ['principal' => $operator, 'csrf' => $csrf];
+    }
+    $panelOrigin = getenv('EXAMPLE_PANEL_ORIGIN') ?: 'http://127.0.0.1';
 
     return ContainerFactory::create([
         BarRepository::class => new BarRepository(),
         TickLog::class => new TickLog(getenv('EXAMPLE_TICKS_FILE') ?: null),
+        AuditLog::class => new AuditLog(getenv('EXAMPLE_AUDIT_FILE') ?: null),
         ...UseCaseModule::definitions(
             handlers: [RegisterBar::class, FindBar::class, ImportBars::class, FollowLogs::class, UnpublishBar::class],
             http: $token === null ? null : new McpHttpOptions(
-                // The token identifies someone: the use cases get this Principal in their Invocation.
-                authenticator: new BearerTokenAuthenticator([$token => new Principal('example-operator', 'Example operator', ['platform'])]),
+                // Each token identifies someone: the use cases get this Principal in their Invocation. Then the session
+                // cookie of the dashboard (an async lookup, as a database would be): the first that recognizes the request.
+                authenticator: new FirstOfAuthenticator(
+                    new BearerTokenAuthenticator($tokens),
+                    new SessionCookieAuthenticator('op_session', static fn (string $id) => React\Promise\resolve($sessions[$id] ?? null), $panelOrigin),
+                ),
+                allowedOrigins: [$panelOrigin],
                 maxClients: (int) (getenv('EXAMPLE_MCP_MAX_CLIENTS') ?: 64),
                 legacySse: getenv('EXAMPLE_LEGACY_SSE') === '1',
             ),
@@ -54,6 +80,7 @@ return static function (?string $token = null): Psr\Container\ContainerInterface
                 default => null,
             },
             secrets: SecretsDestination::inDirectory(getenv('EXAMPLE_SECRETS_DIR') ?: sys_get_temp_dir() . '/cohete-mcp-example'),
+            onInvoke: AuditLog::class,
         ),
     ]);
 };

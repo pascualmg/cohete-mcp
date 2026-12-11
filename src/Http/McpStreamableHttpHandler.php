@@ -47,17 +47,12 @@ final class McpStreamableHttpHandler implements HttpRequestHandler
 
     public function __invoke(ServerRequestInterface $request, ?array $routeParams): ResponseInterface|PromiseInterface
     {
-        $principal = Guard::authenticate($request, $this->options);
-        if (!$principal instanceof Principal) {
-            return $principal;
-        }
-
-        return match (strtoupper($request->getMethod())) {
+        return Guard::withPrincipal($request, $this->options, fn (Principal $principal): ResponseInterface|PromiseInterface => match (strtoupper($request->getMethod())) {
             'POST' => $this->post($request, $principal),
             'GET' => $this->get($request, $principal),
             'DELETE' => $this->delete($request, $principal),
             default => Guard::json(405, 'Method not allowed', ['Allow' => 'GET, POST, DELETE']),
-        };
+        });
     }
 
     /** @return ResponseInterface|PromiseInterface<ResponseInterface> */

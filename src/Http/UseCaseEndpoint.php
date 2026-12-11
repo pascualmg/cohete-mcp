@@ -21,11 +21,12 @@ use React\Promise\PromiseInterface;
 use React\Stream\ThroughStream;
 
 /**
- * Optional: `POST /usecases/{name}` with a JSON object as body runs a use case marked `http: true`.
- * 200 with the result; errors `{"error": {...}}` with status 400 / 404 / 409 / 422 / 500 by kind.
- * Requires authentication.
+ * `POST /commands/{name}` (any path with a `{name}` parameter) with a JSON object as body runs a use case marked
+ * `http: true` that the principal may run (`roles`). 200 with the result; errors `{"error": {...}}` with status
+ * 400 / 404 / 409 / 422 / 500 by kind. A use case that does not exist, is not `http` or is not for this principal:
+ * the same 404 (`unknown_use_case`). Requires authentication. `GET /commands` (CatalogEndpoint) lists what it runs.
  *
- * Route (routes.json): {"method": "POST", "path": "/usecases/{name}", "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"}
+ * Route (routes.json): {"method": "POST", "path": "/commands/{name}", "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"}
  */
 final class UseCaseEndpoint implements HttpRequestHandler
 {
@@ -40,13 +41,17 @@ final class UseCaseEndpoint implements HttpRequestHandler
 
     public function __invoke(ServerRequestInterface $request, ?array $routeParams): ResponseInterface|PromiseInterface
     {
-        $principal = Guard::authenticate($request, $this->options);
-        if (!$principal instanceof Principal) {
-            return $principal;
-        }
-        $def = $this->catalog->get($routeParams['name'] ?? '');
+        return Guard::withPrincipal($request, $this->options, fn (Principal $principal): ResponseInterface|PromiseInterface => $this->serve($request, (string) ($routeParams['name'] ?? ''), $principal));
+    }
+
+    /** @return ResponseInterface|PromiseInterface<ResponseInterface> */
+    private function serve(ServerRequestInterface $request, string $name, Principal $principal): ResponseInterface|PromiseInterface
+    {
+        $def = $this->catalog->get($name);
         if ($def === null || !$def->http) {
-            return Guard::json(404, 'Unknown use case');
+            // Not audited: it is not part of this surface. One that is, but not for this principal, goes to the runner,
+            // which answers this same error and tells the OnInvoke hook.
+            return $this->error(UseCaseRunner::unknown($name));
         }
         $raw = (string) $request->getBody();
         $input = $raw === '' ? [] : json_decode($raw, true);

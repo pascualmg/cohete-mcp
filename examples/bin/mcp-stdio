@@ -6,7 +6,9 @@ declare(strict_types=1);
 // For Claude Code: claude mcp add example -- php /path/to/examples/bin/mcp-stdio
 // stdout is the protocol; logs go to stderr (the container's logger already does).
 
+use Cohete\Mcp\Principal;
 use Cohete\Mcp\UseCases;
 
 $container = (require __DIR__ . '/../bootstrap.php')();
-$container->get(UseCases::class)->serveStdio();
+// stdio has no authentication: the app says who runs it. With the role `platform`, it may use `bar_unpublish`.
+$container->get(UseCases::class)->serveStdio(new Principal(null, 'local', ['platform']));
