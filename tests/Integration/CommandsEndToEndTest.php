@@ -75,9 +75,9 @@ final class CommandsEndToEndTest extends TestCase
         $mcpOnly = $this->post("$base/commands/bar:register", ['Authorization' => 'Bearer ' . self::TOKEN], '{"slug":"abc","name":"X"}');
 
         // Entonces
-        $this->assertSame(['bar:find', 'bar:import', 'bar:unpublish', 'logs:follow'], self::names($byOperator), 'bar:register is MCP only: not in the catalog');
-        $this->assertSame(['bar:find', 'bar:import', 'logs:follow'], self::names($byReader), 'bar:unpublish needs the role platform');
-        $this->assertSame(['bar:find', 'bar:import', 'bar:unpublish', 'logs:follow'], self::names($byCookie));
+        $this->assertSame(['bar:find', 'bar:import', 'bar:unpublish', 'logs:follow', 'menu:price'], self::names($byOperator), 'bar:register is MCP only: not in the catalog');
+        $this->assertSame(['bar:find', 'bar:import', 'logs:follow', 'menu:price'], self::names($byReader), 'bar:unpublish needs the role platform');
+        $this->assertSame(['bar:find', 'bar:import', 'bar:unpublish', 'logs:follow', 'menu:price'], self::names($byCookie));
         $this->assertSame(401, $anonymous->getStatusCode());
         $this->assertSame(200, $found->getStatusCode(), (string) $found->getBody());
         $this->assertSame('Demo Bar', json_decode((string) $found->getBody(), true)['name']);

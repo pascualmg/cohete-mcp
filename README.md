@@ -1,6 +1,6 @@
 # cohete/mcp
 
-Declare a DDD use case **once**; get a **console command**, an **MCP tool** (stdio and Streamable HTTP, inside Cohete's own HTTP server) and, optionally, an **HTTP command** with a **catalog** a dashboard builds itself from (`GET /commands`, filtered by who asks). Async on ReactPHP, no code generation, no build. A use case can return a **promise** or an **RxPHP Observable**, and then every adapter streams what it emits.
+Declare a DDD use case **once**; get a **console command**, an **MCP tool** (stdio and Streamable HTTP, inside Cohete's own HTTP server) and, optionally, an **HTTP command** with a **catalog** a dashboard builds itself from (`GET /commands`, filtered by who asks) and the dashboard itself, a web component (`<cohete-commands>`). Async on ReactPHP, no code generation, no build. A use case can return a **promise** or an **RxPHP Observable**, and then every adapter streams what it emits.
 
 ```php
 #[UseCase(name: 'bar:register', description: 'Registers a bar', result: BarRegistered::class, mcp: true)]
@@ -195,6 +195,77 @@ A dashboard does not need hand-written screens: it reads what it may run and bui
 - Running one is `POST /commands/{name}` with the input as a JSON object; a streaming use case answers NDJSON (or SSE with `Accept: text/event-stream`), as described under streaming.
 
 The paths are yours: the handlers read only the `{name}` route parameter. Mount them where your app wants (`/comandos`, `/admin/commands`...).
+
+## Dashboard: `<cohete-commands>`
+
+The library ships a web component that **is** that dashboard: one form per command, built from the catalog. An ES module without build or dependencies, in `assets/cohete-commands.js`. The library does not serve it; your app does, from where the package has it:
+
+```php
+use Cohete\Mcp\Http\CommandsUi;
+
+$js = file_get_contents(CommandsUi::path());   // read it at boot: if it is missing, do not start
+// serve it at e.g. GET /panel/cohete-commands.js, Content-Type: text/javascript, with an ETag and `no-cache`
+```
+
+```html
+<cohete-commands catalog="/commands" run="/commands" lang="es" currency="EUR"></cohete-commands>
+<script type="module">
+  const panel = document.querySelector('cohete-commands');
+  panel.fetcher = (url, init = {}) => {                 // EVERY request goes through it: add your CSRF header here
+    const headers = new Headers(init.headers);
+    headers.set('X-CSRF-Token', csrfOfThisSession);
+    return fetch(url, { ...init, headers });
+  };
+  panel.addEventListener('cohete-commands:unauthorized', () => location.assign('/login'));
+  await import('/panel/cohete-commands.js');            // define it AFTER setting the fetcher
+</script>
+```
+
+| | |
+|---|---|
+| `catalog` | URL of `GET /commands` |
+| `run` | base of `POST {run}/{name}` |
+| `lang` | `en` or `es` (or the closest `lang` of the page); `texts` (property) overrides any text |
+| `currency` | for `cents` in results (default `EUR`) |
+| `fetcher` (property) | the `fetch` used for every request (default `fetch`). Set it before the element is defined; set later, the catalog is asked again through it |
+| `cohete-commands:unauthorized` | event on a 401 (catalog or run): the app decides (its login) |
+| `cohete-commands:result` | event after every run, `detail: {name, response}` |
+
+```js
+import { runCommand } from '/panel/cohete-commands.js';
+const r = await runCommand('/commands', 'bar:find', { slug: 'demo' }, { fetcher });
+// {ok: true, status, result} | {ok: false, status, error: {kind, code?, message, fields?}}; never throws (status 0: network)
+```
+
+`runCommand` is what the component uses: your own screens (a list with a button per row) import it, so the CSRF header, the Origin and the errors live in one place.
+
+What it draws:
+
+- Commands grouped by `group`, each group a `<details>` (the first open), each command a `<details>` with its name and description.
+- The form from `input`: `string` is a text input (`email`, `url` by `format`), `date` and `date-time` native inputs, `integer` a number with `step=1`, **`cents` a text input that takes `12,50` and sends `1250`**, `boolean` a checkbox, an `enum` a `<select>`, `required` is `required` with an asterisk, the `description` is help text tied with `aria-describedby`. A nested object or list is a JSON `<textarea>` (it works; it is not pretty).
+- **One submit at a time**: the button is disabled and says "Running…" until the answer. `readOnly` commands say "Query".
+- **Destructive**: a red button, "Run (cannot be undone)", and one more field to type the confirmation; the button stays disabled until it has something, and its value travels as `confirm`. The **server** decides (the runner has checked it since 0.2); the browser only avoids the careless tap.
+- The result, from `output`, in an `aria-live` region: an object as a `<dl>` with its `message` (or `mensaje`) on top; `format: uri` as `<a target="_blank" rel="noopener noreferrer">Open</a>`, never a popup; `date-time` with `Intl.DateTimeFormat`; `cents` as money; a list of objects as a table that scrolls by itself. Without `output`, the JSON.
+- Errors: the `message` on top (`role="alert"`) and each of `fields` next to its field (`aria-invalid`). A 404 says "That command does not exist or you cannot use it", without telling which, like the server.
+- At 390 px: one column, inputs at 100 %, 44 px buttons. No Shadow DOM, so you can theme it: `cc-*` classes in the light DOM and one small stylesheet injected once (`#cohete-commands-style`).
+
+What it does **not** do:
+
+- **Security is the server's**: it is a convenience over `POST /commands/{name}`. Everything that comes from the server is written with `textContent` or `setAttribute`, never as HTML, and only `http:`/`https:` values become links (a `javascript:` value is shown as text).
+- No CSRF, no cookies, no login: that is the `fetcher` and the event.
+- **No streaming** in v1: a command that answers NDJSON/SSE is not read (the connection is dropped, so the server cancels it), and it says "This command answers as a stream: use it from the console". The catalog does not say which ones stream.
+- No routing: one element, one page.
+
+Try it: `examples/serve.php` serves `GET /ui` (the page, `?lang=es`), `GET /ui/cohete-commands.js` (from `CommandsUi::path()`) and `GET /ui/login` (a stand-in login for the example session):
+
+```bash
+EXAMPLE_MCP_TOKEN=$(openssl rand -hex 32) EXAMPLE_OPERATOR_SESSION=s1:csrf1 EXAMPLE_PANEL_ORIGIN=http://127.0.0.1:8080 \
+  PORT=8080 php examples/serve.php      # then open http://127.0.0.1:8080/ui/login
+```
+
+## Shutting down: `close()`
+
+`McpStreamableHttpHandler::close()` closes its transport: every MCP session ends, and the session gc timer of php-mcp (a periodic timer that `bind()` starts) stops, so the event loop can end. Call it when the server stops (`SIGTERM`, next to closing your pools) and in the tearDown of tests that build the container; idempotent. `StreamableHttpTransport::close()` does the same if you hold the transport.
 
 ## Audit: the `OnInvoke` hook
 
@@ -421,6 +492,10 @@ Other authentication (OIDC, a session cookie)? Implement `Authenticator` (one me
 
 php-mcp/server processes a message synchronously; a use case is a promise or an Observable. Each incoming message runs in its own fiber (`react/async`): the dispatcher `await()`s the promise, the fiber suspends, the loop keeps serving everyone else. `UseCaseDispatcher` replaces php-mcp's dispatcher so that `tools/list` and `tools/call` come from the use case catalog (same validation as the console). It uses php-mcp's public constructors marked `@internal`, and subclasses php-mcp/schema's `Tool` and `CallToolResult` to add `outputSchema` and `structuredContent`, which they do not model yet: hence the `~3.3.0` and `~1.0.2` pins (patch releases only). `UpstreamCanaryTest` goes red the day upstream models them, and says which subclass to delete.
 
+## Upgrading from 0.3
+
+0.4 only adds: the `<cohete-commands>` component (`assets/cohete-commands.js`, `CommandsUi::path()`) and `close()` on `McpStreamableHttpHandler` (and an idempotent `StreamableHttpTransport::close()` that stops the gc timer). Nothing to change. If your tests stopped php-mcp's gc timer by reflection, call `close()` instead.
+
 ## Upgrading from 0.2
 
 0.3 adds the dashboard side (`GET /commands`, roles, the `OnInvoke` hook, async and cookie authentication, a Closure principal for the console). For an app that uses none of it, **one** thing changes:
@@ -448,6 +523,8 @@ nix develop            # newest PHP of the matrix (8.5) + composer; `nix develop
 nix run .#test         # phpunit (unit + end to end against the real server on a free port); `.#test-php83`...
 nix run .#analyse      # phpstan
 nix flake check        # the matrix: one check per PHP version, 8.2, 8.3, 8.4 and 8.5
+make ui-test           # inside `nix develop`: the browser tests of <cohete-commands> (tests/Browser, Playwright + Chromium
+                       # from the store; they start examples/serve.php themselves). NOT in `nix flake check` (no Chromium there)
 ```
 
 After changing `composer.lock`, the vendor hash in `flake.nix` must be refreshed (`vendorHash`; set `lib.fakeHash`, run `nix flake check`, paste the hash it prints).

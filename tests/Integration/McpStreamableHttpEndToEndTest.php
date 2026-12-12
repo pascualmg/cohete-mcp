@@ -198,4 +198,56 @@ final class McpStreamableHttpEndToEndTest extends TestCase
         $this->assertSame('demo', $confirmed['result']['structuredContent']['slug']);
         $this->assertSame('Example operator', $confirmed['result']['structuredContent']['by']);
     }
+
+    public function test_when_the_handler_is_closed_the_loop_ends(): void
+    {
+        // Cuando
+        [$exit, $out] = self::runUntilItEnds([], 2.0);
+
+        // Entonces
+        $this->assertSame(0, $exit, 'The loop must end by itself (the gc timer of php-mcp stopped): ' . $out);
+        $this->assertSame("loop ended\n", $out);
+    }
+
+    public function test_closing_twice_does_not_fail(): void
+    {
+        // Cuando
+        [$exit, $out] = self::runUntilItEnds(['twice'], 2.0);
+
+        // Entonces
+        $this->assertSame(0, $exit, $out);
+        $this->assertSame("loop ended\n", $out);
+    }
+
+    /**
+     * Runs tests/Integration/scripts/close-the-handler.php; kills it if it is still alive after `$guard` seconds.
+     *
+     * @param list<string> $args
+     * @return array{int, string} exit code (-1 if it had to be killed) and its stdout (plus stderr if it failed)
+     */
+    private static function runUntilItEnds(array $args, float $guard): array
+    {
+        $process = proc_open([PHP_BINARY, __DIR__ . '/scripts/close-the-handler.php', ...$args], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 2));
+        self::assertIsResource($process);
+        $deadline = microtime(true) + $guard;
+        // The exit code is only reported by the FIRST proc_get_status() that sees the process ended (later ones say -1, PHP < 8.3).
+        while (($status = proc_get_status($process))['running'] && microtime(true) < $deadline) {
+            usleep(20_000);
+        }
+        if ($status['running']) {
+            proc_terminate($process, 9);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($process);
+
+            return [-1, 'still running after ' . $guard . ' s'];
+        }
+        $out = (string) stream_get_contents($pipes[1]);
+        $err = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($process);
+
+        return [$status['exitcode'], $status['exitcode'] === 0 ? $out : $out . $err];
+    }
 }

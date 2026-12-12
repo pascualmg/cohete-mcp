@@ -78,16 +78,22 @@
       devShells = forAllSystems (system:
         let
           pkgs = pkgsFor system;
+          # The browser tests of <cohete-commands> (tests/Browser, `make ui-test`): Playwright for Python with the browsers
+          # of the store. NOT in `nix flake check`: there is no Chromium in the sandbox.
+          python = pkgs.python3.withPackages (p: [ p.playwright p.pytest ]);
           shell = attr:
             let php = phpEnv pkgs attr;
             in pkgs.mkShell {
-              buildInputs = [ php php.packages.composer ];
+              buildInputs = [ php php.packages.composer python pkgs.gnumake ];
+              PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers.override { withFirefox = false; withWebkit = false; }}";
+              PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
               shellHook = ''
                 echo "cohete-mcp dev environment (PHP $(php -r 'echo PHP_VERSION;'))"
                 echo "  composer install"
                 echo "  nix run .#test        phpunit        (nix run .#test-php83 ... per version)"
                 echo "  nix run .#analyse     phpstan"
                 echo "  nix flake check       the whole matrix: ${builtins.concatStringsSep ", " phpAttrs}"
+                echo "  make ui-test          the browser tests of <cohete-commands> (Playwright, Chromium; not in flake check)"
               '';
             };
         in

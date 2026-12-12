@@ -40,6 +40,7 @@ final class StreamableHttpTransport implements ServerTransportInterface, Request
     private array $requestStreams = [];
     /** @var array<string, Deferred<Message>> */
     private array $pending = [];
+    private bool $closed = false;
 
     public function __construct(
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -200,8 +201,16 @@ final class StreamableHttpTransport implements ServerTransportInterface, Request
         return resolve(null);
     }
 
+    /**
+     * Closes every session and emits `close` (McpServer stops php-mcp's session gc timer on it). Idempotent: the second
+     * call does nothing.
+     */
     public function close(): void
     {
+        if ($this->closed) {
+            return;
+        }
+        $this->closed = true;
         foreach (array_keys($this->sessions) as $id) {
             $this->closeSession($id);
         }

@@ -16,6 +16,8 @@ use Cohete\Mcp\Runner\SecretsDestination;
 use Cohete\Mcp\Tests\Support\ArrayContainer;
 use Cohete\Mcp\Tests\Support\Calls;
 use Cohete\Mcp\Tests\Support\DeleteThing;
+use Cohete\Mcp\Tests\Support\IssueLink;
+use Cohete\Mcp\Tests\Support\OneTimeLink;
 use Cohete\Mcp\Tests\Support\OpsReport;
 use Cohete\Mcp\Tests\Support\SignIn;
 use Cohete\Mcp\Tests\Support\Ticker;
@@ -232,5 +234,26 @@ final class OnInvokeTest extends TestCase
         // Entonces
         $this->assertSame(200, $response->getStatusCode());
         $this->assertContains('error The OnInvoke hook failed: audit store down', $logger->lines);
+    }
+
+    public function test_the_hook_never_receives_the_result(): void
+    {
+        // Dado
+        $useCases = $this->useCases([IssueLink::class]);
+        $mcp = McpServerFactory::create($useCases->catalog(), $useCases->runner(), new ArrayContainer(), new NullLogger(), new McpOptions(), new Principal('op-1', 'Ada'))->dispatcher;
+
+        // Cuando
+        $http = $this->http($useCases, 'link:issue', ['id' => 'a1']);
+        $mcp->handleToolCall(new CallToolRequest(1, 'link_issue', ['id' => 'a1']));
+        $this->console($useCases, ['link:issue', '--id', 'a1']);
+
+        // Entonces
+        $this->assertStringContainsString(OneTimeLink::MARKER, (string) $http->getBody(), 'The caller gets it');
+        $this->assertSame(['ok', 'ok', 'ok'], array_map(static fn (array $s) => $s['result']->status->value, $this->seen));
+        foreach ($this->seen as $s) {
+            $everything = serialize([$s['definition'], $s['principal'], $s['channel'], $s['result']]) . json_encode($s['result'], JSON_THROW_ON_ERROR);
+            $this->assertStringNotContainsString(OneTimeLink::MARKER, $everything);
+            $this->assertSame(['id' => 'a1'], $s['result']->input);
+        }
     }
 }

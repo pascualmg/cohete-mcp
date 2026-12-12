@@ -1,6 +1,18 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.4.0
+
+The dashboard itself, and a clean shutdown. Additive: nothing to change (see "Upgrading from 0.3" in the README).
+
+- **`<cohete-commands>`** (`assets/cohete-commands.js`): an ES module without build or dependencies that builds a dashboard from `GET /commands`. One form per command, grouped by `group` (`<details>`); fields from the input schema (`enum` as `<select>`, `cents` typed as `12,50` and sent as `1250`, `date`/`date-time`, `email`/`uri`, `integer`, `boolean`, required with an asterisk and help text by `aria-describedby`, a JSON textarea for nested types). One submit at a time. Destructive commands: red button and a confirmation field; the button waits for it, the server decides. Results from the output schema (`<dl>`, `message` on top, `uri` as a `target="_blank" rel="noopener noreferrer"` link, `date-time` and `cents` formatted, lists as tables); errors on top (`role="alert"`) and next to each field (`aria-invalid`). Everything from the server by `textContent`/`setAttribute`, only `http(s)` links. Texts in `en` and `es` (`lang`), overridable (`texts`). Usable at 390 px. Streaming answers are not read (v1).
+- **`runCommand(run, name, input, {fetcher})`**, exported by the same module: what the component uses, for an app's own screens. Never throws: `{ok, status, result}` or `{ok: false, status, error}` in the uniform error shape.
+- **`fetcher`**: the component and `runCommand` take the app's own `fetch` for EVERY request; the library knows nothing about cookies or CSRF. A 401 emits `cohete-commands:unauthorized`.
+- **`Http\CommandsUi::path()`**: the absolute path of the component inside the installed package, for the app to serve it.
+- **`McpStreamableHttpHandler::close()`**, and `StreamableHttpTransport::close()` now idempotent: `McpServer::bind()` stops php-mcp's session gc timer when the transport closes, so the event loop ends (shutdown on `SIGTERM`, tests) without reflection.
+- Example: `GET /ui` (the page, with a `fetcher` that adds the CSRF header of the cookie session), `GET /ui/cohete-commands.js` (from `CommandsUi::path()`), `GET /ui/login` (a stand-in login), and the use case `menu:price` (HTTP only: enum, cents, date, uri). The catalog of the example lists it.
+- Tests: browser tests with Playwright for Python and Chromium from nixpkgs (`tests/Browser`, `make ui-test` inside `nix develop`; they start the example server). **Not in `nix flake check`** (no Chromium in the sandbox): they run by hand before the tag (14 green for v0.4.0) and in a CI job of their own. The `OnInvoke` hook never receives the result (a one-time link), now with its test.
+
+## 0.3.0 (`495faac`)
 
 The dashboard side: a catalog a UI builds itself from, who may see what, an audit hook and cookie sessions. **One breaking change** (the body of the HTTP 404 for an unknown use case); see "Upgrading from 0.2" in the README.
 

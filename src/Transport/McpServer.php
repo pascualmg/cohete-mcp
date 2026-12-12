@@ -21,7 +21,8 @@ final class McpServer
 
     /**
      * Binds a transport that someone else feeds (Cohete's HTTP handlers). When a client disconnects (or a request's
-     * connection drops) the use cases it had running are cancelled: their Observables are unsubscribed.
+     * connection drops) the use cases it had running are cancelled: their Observables are unsubscribed. When the
+     * transport closes, the session gc timer stops.
      */
     public function bind(ServerTransportInterface $transport): void
     {
@@ -32,7 +33,10 @@ final class McpServer
         }
         $transport->on('client_disconnected', fn (string $sessionId) => $this->dispatcher->cancelSession($sessionId));
         $transport->on('request_aborted', fn (string $sessionId, string $requestId) => $this->dispatcher->cancel($sessionId, $requestId));
-        $this->server->getSessionManager()->startGcTimer();
+        $sessions = $this->server->getSessionManager();
+        $sessions->startGcTimer();
+        // The transport closed (McpStreamableHttpHandler::close()): its periodic timer must not keep the loop alive.
+        $transport->on('close', static fn () => $sessions->stopGcTimer());
         $transport->listen();
     }
 

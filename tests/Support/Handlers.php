@@ -284,3 +284,13 @@ final class ShowTicket
         return resolve(new Ticket($in->id, "https://example.test/t/{$in->id}", new \DateTimeImmutable('2026-12-11T10:00:00+00:00'), 1250, null, Level::High, []));
     }
 }
+
+/** Returns a one-time link: the result reaches the caller, never the OnInvoke hook. */
+#[UseCase(name: 'link:issue', description: 'Issues a one-time link', result: OneTimeLink::class, mcp: true, http: true)]
+final class IssueLink
+{
+    public function __invoke(IdInput $in): PromiseInterface
+    {
+        return resolve(new OneTimeLink("https://example.test/enter/{$in->id}/" . OneTimeLink::MARKER));
+    }
+}

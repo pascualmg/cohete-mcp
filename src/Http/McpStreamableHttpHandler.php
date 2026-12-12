@@ -55,6 +55,15 @@ final class McpStreamableHttpHandler implements HttpRequestHandler
         });
     }
 
+    /**
+     * Closes the transport: every MCP session ends and php-mcp's session gc timer stops, so the event loop can end
+     * (a test's, or a server shutting down on SIGTERM). Idempotent. Requests after it find no session.
+     */
+    public function close(): void
+    {
+        $this->transport->close();
+    }
+
     /** @return ResponseInterface|PromiseInterface<ResponseInterface> */
     private function post(ServerRequestInterface $request, Principal $principal): ResponseInterface|PromiseInterface
     {

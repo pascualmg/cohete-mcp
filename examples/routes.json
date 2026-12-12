@@ -4,5 +4,8 @@
   {"method": "POST", "path": "/mcp/message",       "handler": "Cohete\\Mcp\\Http\\McpMessageHandler"},
   {"method": "GET",  "path": "/commands",          "handler": "Cohete\\Mcp\\Http\\CatalogEndpoint"},
   {"method": "POST", "path": "/commands/{name}",   "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"},
-  {"method": "POST", "path": "/usecases/{name}",   "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"}
+  {"method": "POST", "path": "/usecases/{name}",   "handler": "Cohete\\Mcp\\Http\\UseCaseEndpoint"},
+  {"method": "GET",  "path": "/ui",                "handler": "Cohete\\Mcp\\Examples\\UiPage"},
+  {"method": "GET",  "path": "/ui/cohete-commands.js", "handler": "Cohete\\Mcp\\Examples\\UiAsset"},
+  {"method": "GET",  "path": "/ui/login",          "handler": "Cohete\\Mcp\\Examples\\UiLogin"}
 ]
