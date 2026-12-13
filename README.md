@@ -1,22 +1,105 @@
 # cohete/mcp
 
-Declare a DDD use case **once**; get a **console command**, an **MCP tool** (stdio and Streamable HTTP, inside Cohete's own HTTP server) and, optionally, an **HTTP command** with a **catalog** a dashboard builds itself from (`GET /commands`, filtered by who asks) and the dashboard itself, a web component (`<cohete-commands>`). Async on ReactPHP, no code generation, no build. A use case can return a **promise** or an **RxPHP Observable**, and then every adapter streams what it emits.
+Write a normal PHP use case. Get a console command, an MCP tool for AI agents, an HTTP endpoint and a web form, with nothing else to write.
+
+## The magic
 
 ```php
-#[UseCase(name: 'bar:register', description: 'Registers a bar', result: BarRegistered::class, mcp: true)]
+#[UseCase(name: 'bar:register', description: 'Registers a bar', result: BarRegistered::class, group: 'Bars', mcp: true, http: true)]
 final class RegisterBar
 {
-    public function __invoke(RegisterBarInput $in): PromiseInterface { /* ... */ }
+    public function __invoke(RegisterBarInput $in): PromiseInterface   // a promise, or an RxPHP Observable to stream
+    {
+        // your domain code
+    }
+}
+
+final readonly class RegisterBarInput                                   // the one description of the input
+{
+    public function __construct(
+        #[Field(description: 'URL slug, unique', minLength: 3, maxLength: 40, pattern: '^[a-z0-9-]+$')] public string $slug,
+        public string $name,
+        public Plan $plan = Plan::Free,                                 // backed enum -> a choice everywhere
+    ) {}
 }
 ```
 
-```
-$ bin/console bar:register --slug my-bar --name "My Bar" --plan pro --secrets-file /run/secrets/my-bar.txt --json
-$ claude mcp add bars -- php bin/mcp-stdio                    # same use case, as an MCP tool
-$ claude mcp add --transport http bars https://app/mcp --header "Authorization: Bearer $TOKEN"   # or over Streamable HTTP, authenticated
-```
+That is all (the full, runnable version is in [`examples/`](examples)). Four things come out for free, from that one class:
+
+| Channel | What you get | How you use it |
+|---------|--------------|----------------|
+| **Console** | a command with `--help`, typed options, `--json`, exit codes | `bin/console bar:register --slug my-bar --name "My Bar" --plan pro` |
+| **MCP tool** | name, description, input and output JSON Schema, for Claude and other agents (stdio and Streamable HTTP) | `claude mcp add bars -- php bin/mcp-stdio` |
+| **HTTP endpoint** | `POST /commands/bar:register`, and the catalog `GET /commands` that lists what the caller may run | `curl -H "Authorization: Bearer $TOKEN" -d '{"slug":"my-bar","name":"My Bar"}' https://app/commands/bar:register` |
+| **Web form** | one form per command, built from the catalog, no hand-written screen | `<cohete-commands catalog="/commands" run="/commands"></cohete-commands>` |
+
+Validation, roles, confirmation of destructive commands, errors and secrets behave the same in the four, because they all go through the same runner. Async on ReactPHP, no code generation, no build.
 
 > **Status.** Built for, and about to be used by, a SaaS app in production: its hand-written `bin/console` is the first thing this library replaces. Tested on PHP 8.2, 8.3, 8.4 and 8.5 (`nix flake check`).
+
+## How it fits together
+
+One use case, four doors, one runner:
+
+```mermaid
+flowchart TD
+    UC["Use case<br/>UseCase attribute + input DTO + result class"]
+    UC --> CON["Console<br/>bin/console"]
+    UC --> MCP["MCP tool<br/>stdio / Streamable HTTP"]
+    UC --> HTTP["HTTP endpoint<br/>GET /commands, POST /commands/name"]
+    HTTP --> WC["Web component<br/>&lt;cohete-commands&gt;"]
+    CON --> R
+    MCP --> R
+    HTTP --> R
+    subgraph R["UseCaseRunner: the same for every channel"]
+        direction TB
+        A["1. roles: may this Principal run it?"] --> B["2. validate input (and confirm if destructive)"]
+        B --> C["3. reserve the secrets file"]
+        C --> D["4. call your handler with Invocation: Principal, Channel, requestId"]
+        D --> E["5. secrets out of the result, errors to UseCaseError"]
+    end
+    R --> H["OnInvoke hook<br/>one audit line per call, input sanitized"]
+```
+
+What a call looks like from the web form, `<cohete-commands>` (the HTTP status of a validation error is 400):
+
+```mermaid
+sequenceDiagram
+    actor U as Person
+    participant W as cohete-commands
+    participant S as Cohete server
+    participant R as UseCaseRunner
+    participant H as Your use case
+    W->>S: GET /commands (the Authenticator says who asks)
+    S-->>W: catalog: only what this Principal may run, with input and output schema
+    W-->>U: one form per command
+    U->>W: fills the form and sends
+    W->>S: runCommand: POST /commands/bar:register (JSON)
+    S->>R: run(name, input, Principal)
+    alt invalid input
+        R-->>S: ValidationFailed (fields)
+        S-->>W: HTTP 400 {error: {kind: validation, fields}}
+        W-->>U: message on top, each error next to its field
+    else valid
+        R->>H: __invoke(input, Invocation)
+        H-->>R: promise (or Observable)
+        R-->>S: result, secrets taken out
+        S-->>W: 200 JSON (a streaming use case: NDJSON, or SSE with Accept: text/event-stream)
+        W-->>U: result drawn from the output schema
+    end
+```
+
+A use case that returns an Observable streams to the console, to MCP (progress notifications) and to `POST /commands/{name}`. The `<cohete-commands>` component does not read streams yet: it tells you to use the console for those.
+
+Secrets never travel in the answer:
+
+```mermaid
+flowchart LR
+    S1["Result property marked Secret"] --> RN["UseCaseRunner"]
+    RN -->|"the value"| F["file created BEFORE the run<br/>mode x, 0600, removed if it fails"]
+    RN -->|"the rest + secrets_file: path"| O["console output, MCP response, HTTP response"]
+    RN -.->|"never"| L["logs and OnInvoke hook"]
+```
 
 ## What it solves
 
